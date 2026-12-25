@@ -57,9 +57,24 @@ export default function Shell({ user, children, title }) {
     ? { ...g, items: [...g.items, ADMIN_ITEM] } : g);
 
   const brand = (
-    <div className="border-b border-gray-100 p-5 dark:border-gray-700">
+    <div className="shrink-0 border-b border-gray-100 p-5 dark:border-gray-700">
       <p className="text-lg font-bold text-brand">{platform}</p>
       <p className="text-xs text-gray-400">Rank locally. Grow faster.</p>
+    </div>
+  );
+
+  const sidebarFooter = (
+    <div className="shrink-0 border-t border-gray-100 p-4 dark:border-gray-700">
+      <div className="flex items-center gap-3">
+        <span className="flex h-9 w-9 shrink-0 items-center justify-center rounded-full bg-brand/10 text-sm font-bold text-brand">
+          {user ? user.name.charAt(0).toUpperCase() : '?'}
+        </span>
+        <div className="min-w-0">
+          <p className="truncate text-sm font-medium text-gray-800 dark:text-gray-100">{user ? user.name : 'Account'}</p>
+          <p className="truncate text-xs text-gray-400">{user ? roleLabel(user) : ''}</p>
+        </div>
+      </div>
+      <div className="mt-3"><ModeBadge /></div>
     </div>
   );
 
@@ -86,28 +101,31 @@ export default function Shell({ user, children, title }) {
 
   return (
     <div className="flex min-h-screen">
-      {/* Desktop sidebar */}
-      <aside className="hidden w-64 shrink-0 border-e border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900 md:block">
+      {/* Desktop sidebar: sticky, exactly viewport height — never stretches
+          with page content. Nav scrolls internally, footer pinned. */}
+      <aside className="sticky top-0 hidden h-[100dvh] w-64 shrink-0 flex-col border-e border-gray-200 bg-white dark:border-gray-700 dark:bg-gray-900 md:flex">
         {brand}
-        <nav className="p-3">{navLinks()}</nav>
+        <nav className="sidebar-scroll min-h-0 flex-1 overflow-y-auto p-3">{navLinks()}</nav>
+        {sidebarFooter}
       </aside>
 
       {/* Mobile drawer */}
       {mobileOpen && (
         <div className="fixed inset-0 z-40 md:hidden">
           <div className="absolute inset-0 bg-black/40" onClick={() => setMobileOpen(false)} />
-          <aside className="absolute inset-y-0 start-0 w-72 max-w-[85vw] overflow-y-auto bg-white shadow-xl dark:bg-gray-900">
-            <div className="flex items-start justify-between">
-              <div className="flex-1">{brand}</div>
-              <button aria-label="Close menu" onClick={() => setMobileOpen(false)} className="m-3 rounded-lg border border-gray-200 p-2 text-gray-600 dark:border-gray-600 dark:text-gray-300"><X size={18} /></button>
+          <aside className="absolute inset-y-0 start-0 flex h-[100dvh] w-72 max-w-[85vw] flex-col bg-white shadow-xl dark:bg-gray-900">
+            <div className="flex shrink-0 items-start justify-between">
+              <div className="min-w-0 flex-1">{brand}</div>
+              <button aria-label="Close menu" onClick={() => setMobileOpen(false)} className="m-3 shrink-0 rounded-lg border border-gray-200 p-2 text-gray-600 dark:border-gray-600 dark:text-gray-300"><X size={18} /></button>
             </div>
-            <nav className="p-3">{navLinks(() => setMobileOpen(false))}</nav>
+            <nav className="sidebar-scroll min-h-0 flex-1 overflow-y-auto p-3">{navLinks(() => setMobileOpen(false))}</nav>
+            {sidebarFooter}
           </aside>
         </div>
       )}
 
       <div className="min-w-0 flex-1">
-        <header className="relative flex items-center justify-between gap-3 border-b border-gray-200 bg-white px-4 py-3 dark:border-gray-700 dark:bg-gray-900 md:px-6">
+        <header className="sticky top-0 z-30 flex items-center justify-between gap-3 border-b border-gray-200 bg-white px-4 py-3 dark:border-gray-700 dark:bg-gray-900 md:px-6">
           <div className="flex items-center gap-3">
             <button aria-label="Open menu" onClick={() => setMobileOpen(true)} className="rounded-lg border border-gray-200 p-2 text-gray-600 dark:border-gray-600 dark:text-gray-300 md:hidden"><Menu size={18} /></button>
             <div>

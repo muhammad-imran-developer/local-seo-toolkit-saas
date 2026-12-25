@@ -32,15 +32,17 @@ th{text-align:left;padding:10px 12px;color:var(--muted);font-size:12px;font-weig
 td{padding:10px 12px;border-bottom:1px solid var(--border-soft);vertical-align:top}
 ::-webkit-scrollbar{width:8px;height:8px}::-webkit-scrollbar-thumb{background:var(--border-strong);border-radius:8px}
 @keyframes fadeUp{from{opacity:0}to{opacity:1}} .fade{animation:fadeUp .2s ease both}
-/* Professional loading skeleton: static layout shapes, gentle opacity
-   pulse only (no shimmer sweep), matches dashboard card geometry. */
-.skel{background:var(--border-soft);border-radius:8px;animation:skelPulse 1.6s ease-in-out infinite}
-@keyframes skelPulse{0%,100%{opacity:1}50%{opacity:.45}}
-@media (prefers-reduced-motion:reduce){.skel{animation:none}.fade{animation:none}}
-.progress-track{height:6px;border-radius:999px;background:var(--border-soft);overflow:hidden}
-.progress-bar{height:100%;width:38%;border-radius:999px;background:#2563eb;animation:progressSlide 1.4s ease-in-out infinite}
+/* Minimal branded loader: slim indeterminate progress bar only.
+   No skeleton blocks, no shimmer sweep, no spinner ring. */
+.progress-track{height:4px;border-radius:999px;background:var(--border-soft);overflow:hidden}
+.progress-bar{height:100%;width:38%;border-radius:999px;background:#2563eb;animation:progressSlide 1.3s ease-in-out infinite}
 @keyframes progressSlide{0%{transform:translateX(-110%)}100%{transform:translateX(280%)}}
-@media (prefers-reduced-motion:reduce){.progress-bar{animation:none;width:100%;opacity:.6}}
+.loader-topbar{position:fixed;top:0;left:0;right:0;height:3px;background:transparent;overflow:hidden;z-index:60}
+.loader-topbar-fill{height:100%;width:32%;background:#2563eb;animation:progressSlide 1.3s ease-in-out infinite}
+@media (prefers-reduced-motion:reduce){.progress-bar,.loader-topbar-fill{animation:none;width:100%;opacity:.55}.fade{animation:none}}
+/* Sidebar nav scrolls internally without a visible scrollbar. */
+.sidebar-scroll{scrollbar-width:none;-ms-overflow-style:none}
+.sidebar-scroll::-webkit-scrollbar{width:0;height:0;display:none}
 .spin{width:18px;height:18px;border:3px solid #dbeafe;border-top-color:#2563eb;border-radius:50%;animation:sp .7s linear infinite;display:inline-block}@keyframes sp{to{transform:rotate(360deg)}}
 @media (max-width:767px){input,select,textarea{font-size:16px!important}}
 

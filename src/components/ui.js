@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { Inbox } from 'lucide-react';
+import { Inbox, MapPin } from 'lucide-react';
 import { restoreSession, isSupabaseConfigured } from '@/lib/store';
 
 export function useAuth(requireAdmin = false) {
@@ -56,7 +56,7 @@ export function Empty({ title, hint, action }) {
     <p style={{color:'var(--muted)',fontSize:14}}>{hint}</p>{action && <div style={{marginTop:16}}>{action}</div>}
   </div>;
 }
-export function Loading({ text = 'Loading…', variant = 'skeleton' }) {
+export function Loading({ text = 'Loading…', variant = 'brand' }) {
   if (variant === 'progress') {
     return (
       <div role="status" aria-busy="true" style={{ padding: '18px 4px' }}>
@@ -65,34 +65,24 @@ export function Loading({ text = 'Loading…', variant = 'skeleton' }) {
       </div>
     );
   }
-  // Structured skeleton mirroring the dashboard layout (title, stat cards,
-  // content card) so reload/auth-restore looks like a polished SaaS and
-  // content arrival causes no layout shift.
-  const bar = (w, h = 14, extra = {}) => (
-    <div className="skel" style={{ width: w, height: h, ...extra }} />
-  );
+  // Minimal branded loader for reload / auth-restore: logo mark, name,
+  // slim indeterminate progress bar, muted status text. No skeleton
+  // blocks, no shimmer, no spinner ring.
   return (
-    <div role="status" aria-busy="true" aria-label={text} style={{ padding: '6px 0 24px' }}>
-      <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{text}</span>
-      {bar(240, 26)}
-      {bar(340, 14, { marginTop: 12, maxWidth: '80%' })}
-      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))', gap: 14, marginTop: 24 }}>
-        {[0, 1, 2, 3].map((i) => (
-          <div key={i} className="card" style={{ padding: 20, minHeight: 104 }}>
-            {bar(90, 12)}
-            {bar(64, 28, { marginTop: 14 })}
-            {bar(120, 12, { marginTop: 12, maxWidth: '85%' })}
-          </div>
-        ))}
+    <div role="status" aria-busy="true" aria-label={text}
+      style={{ minHeight: '100dvh', display: 'flex', flexDirection: 'column', alignItems: 'center', justifyContent: 'center', gap: 14, padding: 24, background: 'var(--bg)', textAlign: 'center' }}>
+      <div className="loader-topbar"><div className="loader-topbar-fill" /></div>
+      <div style={{ width: 52, height: 52, borderRadius: 14, background: '#2563eb', display: 'grid', placeItems: 'center', color: '#fff', boxShadow: '0 8px 20px rgba(37,99,235,.28)' }}>
+        <MapPin size={26} />
       </div>
-      <div className="card" style={{ padding: 24, marginTop: 16, minHeight: 260 }}>
-        {bar(180, 18)}
-        {[92, 100, 84, 96, 70].map((w, i) => bar(`${w}%`, 13, { marginTop: i === 0 ? 22 : 14 }))}
-        <div style={{ display: 'flex', gap: 10, marginTop: 26 }}>
-          {bar(120, 36, { borderRadius: 8 })}
-          {bar(120, 36, { borderRadius: 8 })}
-        </div>
+      <div>
+        <p style={{ fontSize: 19, fontWeight: 800, color: 'var(--ink)', letterSpacing: '-0.01em' }}>Local SEO Toolkit</p>
+        <p style={{ fontSize: 12.5, color: 'var(--faint)', marginTop: 2 }}>Rank locally. Grow faster.</p>
       </div>
+      <div className="progress-track" style={{ width: 190, maxWidth: '70vw', marginTop: 6 }}>
+        <div className="progress-bar" />
+      </div>
+      <p style={{ fontSize: 13.5, color: 'var(--muted)' }}>{text}</p>
     </div>
   );
 }
