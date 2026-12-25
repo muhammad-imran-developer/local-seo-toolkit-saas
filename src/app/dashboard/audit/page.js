@@ -4,6 +4,7 @@ import Link from 'next/link';
 import Shell from '@/components/Shell';
 import { useAuth, toast, ScoreRing, Empty, Loading, IssueList } from '@/components/ui';
 import { list, add, update, remove, logActivity, getSettings, usageToday } from '@/lib/store';
+import { compareAudits } from '@/lib/audit-compare.mjs';
 
 function fmtDate(iso) {
   if (!iso) return '—';
@@ -69,6 +70,7 @@ export default function AuditPage() {
   const [running, setRunning] = useState(false);
   const [compareA, setCompareA] = useState('');
   const [compareB, setCompareB] = useState('');
+  const [historySearch, setHistorySearch] = useState('');
 
   function refresh(uid) {
     const audits = list('audits', uid).filter((a) => !a.type || a.type === 'website');
@@ -415,7 +417,7 @@ export default function AuditPage() {
                     <label className="lbl">{label}</label>
                     <select className="inp" value={value} onChange={(e) => setter(e.target.value)}>
                       <option value="">Select an audit…</option>
-                      {history.map((a) => (
+                      {history.filter((a) => !historySearch.trim() || [a.url, clientName(a.clientId), projectName(a.projectId)].join(' ').toLowerCase().includes(historySearch.trim().toLowerCase())).map((a) => (
                         <option key={a.id} value={a.id}>
                           {(a.url || 'Audit')} — {fmtDate(a.createdAt)} — score {a.scores?.overall ?? '—'}
                         </option>
@@ -449,6 +451,42 @@ export default function AuditPage() {
                   </table>
                 </div>
               )}
+              {aA && aB && aA.id !== aB.id && (() => {
+                const cmp = compareAudits(aA, aB);
+                const groups = [
+                  ['Fixed since A', cmp.fixed, 'b-pass', 'No issues were confirmed fixed. A check only counts as fixed when it was actually tested in both audits.'],
+                  ['Newly detected in B', cmp.newlyDetected, 'b-crit', 'No newly detected issues.'],
+                  ['Still remaining', cmp.remaining, 'b-warn', 'No issues remain from audit A.'],
+                  ['Not comparable (not tested in one audit)', cmp.excludedNotTested, 'b-gray', 'Every check was tested in both audits.'],
+                ];
+                return (
+                  <div style={{ marginTop: 20 }}>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
+                      <span className="badge b-pass">{cmp.counts.fixed} fixed</span>
+                      <span className="badge b-crit">{cmp.counts.newlyDetected} new</span>
+                      <span className="badge b-warn">{cmp.counts.remaining} remaining</span>
+                      <span className="badge b-gray">{cmp.counts.excludedNotTested} not comparable</span>
+                    </div>
+                    <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: 14 }}>
+                      {groups.map(([title, rows, badge, emptyText]) => (
+                        <div key={title} style={{ border: '1px solid var(--border-soft)', borderRadius: 12, padding: 14 }}>
+                          <div style={{ fontWeight: 700, fontSize: 14, marginBottom: 10 }}>{title} <span className={'badge ' + badge}>{rows.length}</span></div>
+                          {rows.length === 0
+                            ? <p style={{ fontSize: 13, color: 'var(--muted)' }}>{emptyText}</p>
+                            : rows.slice(0, 30).map((i, idx) => (
+                              <div key={idx} style={{ fontSize: 13.5, padding: '6px 0', borderTop: idx ? '1px solid var(--border-soft)' : 'none' }}>
+                                <span className={'badge ' + (i.priority === 'critical' ? 'b-crit' : i.priority === 'not-tested' ? 'b-gray' : 'b-warn')} style={{ marginRight: 6 }}>{i.priority.toUpperCase()}</span>
+                                <strong>{i.name}</strong>
+                                {i.count != null && <span style={{ color: 'var(--muted)' }}> · {i.count} affected</span>}
+                                {i.url && <div style={{ color: '#2563eb', wordBreak: 'break-all', fontSize: 12.5 }}>{i.url}</div>}
+                              </div>))}
+                          {rows.length > 30 && <p style={{ fontSize: 12.5, color: 'var(--muted)' }}>…and {rows.length - 30} more</p>}
+                        </div>
+                      ))}
+                    </div>
+                  </div>
+                );
+              })()}
               {aA && aB && aA.id === aB.id && (
                 <p style={{ fontSize: 13.5, color: '#92400e', marginTop: 14 }}>Select two different audits to compare.</p>
               )}
@@ -457,14 +495,18 @@ export default function AuditPage() {
 
           {/* History */}
           <div className="card fade" style={{ padding: 24, overflowX: 'auto' }}>
-            <h3 style={{ fontWeight: 700, fontSize: 16, color: 'var(--ink)', marginBottom: 8 }}>Audit history</h3>
+            <h3 style={{ fontWeight: 700, fontSize: 16, color: 'var(--ink)', marginBottom: 8 }}>Audit history ({history.length})</h3>
+            {history.length > 0 && (
+              <input className="inp" style={{ marginBottom: 14 }} placeholder="Search history by website, client or project…"
+                value={historySearch} onChange={(e) => setHistorySearch(e.target.value)} aria-label="Search audit history" />
+            )}
             {history.length === 0 ? (
               <Empty title="No website audits yet" hint="Run your first audit above — results are saved here automatically." />
             ) : (
               <table>
                 <thead><tr><th>Date</th><th>Website</th><th>Client / Project</th><th>Score</th><th>Critical</th><th>Pages</th><th></th></tr></thead>
                 <tbody>
-                  {history.map((a) => (
+                  {history.filter((a) => !historySearch.trim() || [a.url, clientName(a.clientId), projectName(a.projectId)].join(' ').toLowerCase().includes(historySearch.trim().toLowerCase())).map((a) => (
                     <tr key={a.id} style={current?.id === a.id ? { background: 'var(--brand-soft)' } : undefined}>
                       <td style={{ whiteSpace: 'nowrap', color: 'var(--muted)' }}>{fmtDate(a.createdAt)}</td>
                       <td style={{ wordBreak: 'break-all', fontWeight: 600, maxWidth: 320 }}>{a.url || '—'}</td>

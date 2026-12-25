@@ -86,6 +86,7 @@ export default function ReportsPage() {
                     <span className="badge b-crit">{auditIssues(audit).filter(i => i.priority === 'critical').length} critical</span>
                     <span className="badge b-warn">{auditIssues(audit).filter(i => i.priority === 'warning').length} warnings</span>
                     <span className="badge b-pass">{auditIssues(audit).filter(i => i.priority === 'passed').length} passed</span>
+                    <span className="badge b-gray">{auditIssues(audit).filter(i => i.priority === 'not-tested').length} not tested</span>
                   </div>
                   {audit.createdAt && <div style={{ color: 'var(--muted)', marginTop: 6 }}>Audited {new Date(audit.createdAt).toLocaleString()}</div>}
                 </div>

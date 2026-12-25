@@ -5,6 +5,7 @@ import Shell from '@/components/Shell';
 import { Globe, MapPin, Building2, KeyRound, Swords, Braces, Wrench, PenLine, FolderKanban, FileText, CheckCircle2, Star, AlertTriangle, Clock } from 'lucide-react';
 import { useAuth, toast, ScoreRing, Empty, Loading, BarChart } from '@/components/ui';
 import { list, add, logActivity, getSettings, usageToday } from '@/lib/store';
+import { compareAudits } from '@/lib/audit-compare.mjs';
 
 const TOOLS = [
   { key: 'audit', Icon: Globe, title: 'Website SEO Audit', href: '/dashboard/audit', desc: 'Crawl & score a website' },
@@ -51,6 +52,7 @@ export default function DashboardPage() {
   const user = useAuth();
   const [settings, setSettings] = useState(null);
   const [projects, setProjects] = useState([]);
+  const [clients, setClients] = useState([]);
   const [websites, setWebsites] = useState([]);
   const [audits, setAudits] = useState([]);
   const [activity, setActivity] = useState([]);
@@ -62,6 +64,7 @@ export default function DashboardPage() {
   function refresh(uid) {
     setSettings(getSettings());
     setProjects(list('projects', uid));
+    setClients(list('clients', uid));
     setWebsites(list('websites', uid));
     setAudits(list('audits', uid));
     setActivity(list('activity', uid).slice(0, 8));
@@ -79,7 +82,29 @@ export default function DashboardPage() {
       .sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
       .forEach((a) => latest.set((a.type || 'website') + '|' + auditLabel(a).toLowerCase(), a));
     const critical = [...latest.values()].reduce((sum, a) => sum + criticalCount(a), 0);
-    return { avg, critical };
+    // Recent improvements: latest vs previous audit of same site+type.
+    const bySite = new Map();
+    [...audits].sort((a, b) => new Date(a.createdAt) - new Date(b.createdAt))
+      .forEach((a) => {
+        const k = (a.type || 'website') + '|' + auditLabel(a).toLowerCase();
+        if (!bySite.has(k)) bySite.set(k, []);
+        bySite.get(k).push(a);
+      });
+    const improvements = [];
+    for (const rows of bySite.values()) {
+      if (rows.length < 2) continue;
+      const prev = rows[rows.length - 2];
+      const last = rows[rows.length - 1];
+      const cmp = compareAudits(prev, last);
+      improvements.push({ audit: last, label: auditLabel(last), delta: cmp.deltas.overall.delta,
+        fixed: cmp.counts.fixed, newly: cmp.counts.newlyDetected });
+    }
+    improvements.sort((a, b) => new Date(b.audit.createdAt) - new Date(a.audit.createdAt));
+    const criticalList = [...latest.values()]
+      .flatMap((a) => (a.issues || []).filter((i) => i.priority === 'critical')
+        .map((i) => ({ audit: a, issue: i })))
+      .slice(0, 8);
+    return { avg, critical, improvements: improvements.slice(0, 5), criticalList };
   }, [audits]);
 
   const chartData = useMemo(() => audits
@@ -134,6 +159,7 @@ export default function DashboardPage() {
   }
 
   const statCards = [
+    { label: 'Total clients', value: clients.length, href: '/dashboard/projects', Icon: Building2 },
     { label: 'Total projects', value: projects.length, href: '/dashboard/projects', Icon: FolderKanban },
     { label: 'Websites', value: websites.length, href: '/dashboard/projects', Icon: Globe },
     { label: 'Completed audits', value: audits.length, href: '/dashboard/audit', Icon: CheckCircle2 },
@@ -228,6 +254,41 @@ export default function DashboardPage() {
               ))}
             </div>
           )}
+        </div>
+      </div>
+
+      {/* Improvements + critical attention */}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))', gap: 16, marginBottom: 20, alignItems: 'start' }}>
+        <div className="card fade" style={{ padding: 22 }}>
+          <h3 style={{ fontWeight: 700, fontSize: 16, color: 'var(--ink)', marginBottom: 6 }}>Recent improvements</h3>
+          <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 12 }}>Latest audit vs the previous audit of the same site.</p>
+          {stats.improvements.length === 0 ? (
+            <Empty title="No comparisons yet" hint="Audit the same website twice and score improvements will show here."
+              action={<Link href="/dashboard/audit" className="btn" style={{ textDecoration: 'none' }}>Run an audit</Link>} />
+          ) : stats.improvements.map((r) => (
+            <div key={r.audit.id} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '10px 0', borderTop: '1px solid var(--border-soft)', flexWrap: 'wrap' }}>
+              <div style={{ flex: '1 1 180px', fontWeight: 600, wordBreak: 'break-all' }}>{r.label}</div>
+              {r.delta != null && <span className={'badge ' + (r.delta > 0 ? 'b-pass' : r.delta < 0 ? 'b-crit' : 'b-gray')}>{r.delta > 0 ? '+' : ''}{r.delta} score</span>}
+              <span className="badge b-pass">{r.fixed} fixed</span>
+              {r.newly > 0 && <span className="badge b-crit">{r.newly} new</span>}
+            </div>
+          ))}
+        </div>
+        <div className="card fade" style={{ padding: 22 }}>
+          <h3 style={{ fontWeight: 700, fontSize: 16, color: 'var(--ink)', marginBottom: 6 }}>Critical issues needing attention</h3>
+          <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 12 }}>From the latest audit of each site.</p>
+          {stats.criticalList.length === 0 ? (
+            <Empty title="No critical issues" hint="Latest audits have no critical issues. Keep it that way!" />
+          ) : stats.criticalList.map(({ audit, issue }, idx) => (
+            <div key={audit.id + idx} style={{ padding: '10px 0', borderTop: '1px solid var(--border-soft)' }}>
+              <span className="badge b-crit" style={{ marginRight: 8 }}>CRITICAL</span>
+              <strong style={{ fontSize: 14 }}>{issue.name}</strong>
+              <div style={{ fontSize: 12.5, color: 'var(--muted)', wordBreak: 'break-all', marginTop: 3 }}>
+                {auditLabel(audit)}{issue.count != null ? ` · ${issue.count} affected` : ''} ·{' '}
+                <Link href={auditHref(audit)} style={{ color: '#2563eb', fontWeight: 700, textDecoration: 'none' }}>View audit →</Link>
+              </div>
+            </div>
+          ))}
         </div>
       </div>
 

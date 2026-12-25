@@ -22,7 +22,10 @@ const CONTENT_W = PAGE_W - MARGIN * 2;
 const FOOTER_Y = PAGE_H - 12;
 const BOTTOM = PAGE_H - 20;
 
-const clean = (v) => String(v ?? '').trim();
+const clean = (v) => String(v ?? '').replace(/[\u0000-\u0008\u000b\u000c\u000e-\u001f\u007f]/g, '').replace(/→/g, '>').replace(/[✓✔]/g, 'OK').replace(/[⚠✗✘]/g, '!').trim();
+// Break very long unbroken tokens (URLs) so splitTextToSize can wrap them
+// instead of overflowing the page edge.
+const wrapSafe = (v) => clean(v); // jsPDF splitTextToSize breaks long tokens itself
 
 function slugify(v) {
   return clean(v).toLowerCase().replace(/[^a-z0-9]+/g, '-').replace(/^-+|-+$/g, '') || 'report';
@@ -81,15 +84,17 @@ function classifyIssues(audit) {
   const critical = [];
   const warnings = [];
   const passed = [];
+  const notTested = [];
   for (const issue of issues) {
     const p = clean(issue?.priority || issue?.severity || issue?.status).toLowerCase();
     if (['pass', 'passed', 'ok', 'good'].includes(p)) passed.push(issue);
     else if (['critical', 'high', 'error'].includes(p)) critical.push(issue);
+    else if (['not-tested', 'not tested', 'not_tested', 'untested', 'not-available', 'not available'].includes(p)) notTested.push(issue);
     else warnings.push(issue); // medium / low / warning / unspecified
   }
   if (Array.isArray(audit?.passed)) passed.push(...audit.passed);
   if (Array.isArray(audit?.passes)) passed.push(...audit.passes);
-  return { critical, warnings, passed };
+  return { critical, warnings, passed, notTested };
 }
 
 function competitorRows(competitor, audit) {
@@ -157,6 +162,7 @@ export async function generateReportPdf(input = {}) {
     clientName = '',
     websiteUrl = '',
     competitor = null,
+    download = true,
   } = input || {};
 
   const { jsPDF } = await import('jspdf');
@@ -165,8 +171,9 @@ export async function generateReportPdf(input = {}) {
   const site = clean(websiteUrl || audit.url || audit.websiteUrl);
   const client = clean(clientName || audit.clientName);
   const dateText = formatDate(audit.createdAt || audit.date);
+  const generatedText = formatDate(new Date());
   const scores = audit.scores || {};
-  const { critical, warnings, passed } = classifyIssues(audit);
+  const { critical, warnings, passed, notTested } = classifyIssues(audit);
   const logoData = await loadLogoDataUrl(logoUrl);
 
   let y = 0;
@@ -197,13 +204,13 @@ export async function generateReportPdf(input = {}) {
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(15);
     setColor([255, 255, 255]);
-    doc.text(clean(companyName) || 'Local SEO Toolkit', textX, 15);
+    doc.text(doc.splitTextToSize(wrapSafe(companyName) || 'Local SEO Toolkit', PAGE_W - MARGIN - textX - 42)[0], textX, 15);
 
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9);
     setColor([191, 219, 254]);
     const lines = contactLines(contact);
-    doc.text(lines.length ? lines.join('  ·  ') : 'Local SEO audit & reporting', textX, 21.5);
+    doc.text(doc.splitTextToSize(lines.length ? lines.join('  ·  ') : 'Local SEO audit & reporting', PAGE_W - MARGIN - textX - 42)[0], textX, 21.5);
 
     doc.setFontSize(8.5);
     setColor([147, 197, 253]);
@@ -256,7 +263,7 @@ export async function generateReportPdf(input = {}) {
     doc.setFont('helvetica', style);
     doc.setFontSize(size);
     setColor(color);
-    const lines = doc.splitTextToSize(value, CONTENT_W - indent);
+    const lines = doc.splitTextToSize(wrapSafe(value), CONTENT_W - indent);
     const lineH = size * 0.46;
     for (const line of lines) {
       ensureSpace(lineH + 1);
@@ -271,7 +278,7 @@ export async function generateReportPdf(input = {}) {
     if (!value) return;
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(10);
-    const lines = doc.splitTextToSize(value, CONTENT_W - 8);
+    const lines = doc.splitTextToSize(wrapSafe(value), CONTENT_W - 8);
     lines.forEach((line, i) => {
       ensureSpace(6);
       if (i === 0) {
@@ -297,7 +304,8 @@ export async function generateReportPdf(input = {}) {
 
   if (client) paragraph(`Prepared for: ${client}`, { size: 11, style: 'bold', gap: 1 });
   if (site) paragraph(`Website: ${site}`, { size: 10.5, color: NAVY_LIGHT, gap: 1 });
-  paragraph(`Report date: ${dateText}`, { size: 10.5, color: MUTED, gap: 4 });
+  paragraph(`Audit date: ${dateText}`, { size: 10.5, color: MUTED, gap: 1 });
+  paragraph(`Report generated: ${generatedText}`, { size: 10.5, color: MUTED, gap: 4 });
 
   /* ---------------- Score boxes ---------------- */
   const scoreDefs = [
@@ -346,6 +354,8 @@ export async function generateReportPdf(input = {}) {
   doc.text(`${warnings.length} warnings`, MARGIN + 38, y);
   setColor(GREEN);
   doc.text(`${passed.length} passed`, MARGIN + 76, y);
+  setColor(MUTED);
+  doc.text(`${notTested.length} not tested`, MARGIN + 112, y);
   y += 6;
 
   const summaryText = typeof audit.summary === 'string'
@@ -379,6 +389,12 @@ export async function generateReportPdf(input = {}) {
     if (clean(issue?.explanation || issue?.description)) {
       paragraph(clean(issue.explanation || issue.description), { size: 10, indent: 6, gap: 1.5 });
     }
+    if (clean(issue?.why)) {
+      paragraph(`Why it matters: ${clean(issue.why)}`, { size: 9.5, color: MUTED, indent: 6, gap: 1.5 });
+    }
+    if (clean(issue?.example)) {
+      paragraph(`Example: ${clean(issue.example).replace(/^example:\s*/i, '')}`, { size: 9.5, color: MUTED, indent: 6, gap: 1.5 });
+    }
     if (clean(issue?.solution || issue?.recommendation || issue?.fix)) {
       paragraph(`Fix: ${clean(issue.solution || issue.recommendation || issue.fix)}`, {
         size: 10, color: NAVY_LIGHT, indent: 6, gap: 3,
@@ -398,7 +414,7 @@ export async function generateReportPdf(input = {}) {
 
   sectionTitle(`Passed Checks (${passed.length})`, GREEN);
   if (passed.length) {
-    const cap = 30;
+    const cap = 200;
     passed.slice(0, cap).forEach((issue) => {
       const label = typeof issue === 'string' ? issue : clean(issue?.name || issue?.title);
       if (label) bullet(label, GREEN);
@@ -410,6 +426,14 @@ export async function generateReportPdf(input = {}) {
     }
   } else {
     paragraph('No passed checks were recorded in this audit.', { color: MUTED });
+  }
+
+  sectionTitle(`Not Tested (${notTested.length})`, MUTED);
+  if (notTested.length) {
+    paragraph('These checks could not be completed in this audit, so they are neither passed nor failed:', { size: 10, color: MUTED });
+    notTested.forEach((issue) => issueBlock(issue, MUTED));
+  } else {
+    paragraph('Every planned check was completed in this audit.', { color: GREEN });
   }
 
   /* ---------------- Recommended actions ---------------- */
@@ -534,6 +558,9 @@ export async function generateReportPdf(input = {}) {
   }
 
   const filename = `${slugify(client || site || reportTitle)}-seo-report-${new Date().toISOString().slice(0, 10)}.pdf`;
+  if (!download) {
+    return { filename, pages: totalPages, arrayBuffer: doc.output('arraybuffer') };
+  }
   doc.save(filename);
   return filename;
 }

@@ -17,7 +17,9 @@ export default function ProjectsPage() {
   const [projects, setProjects] = useState([]);
   const [websites, setWebsites] = useState([]);
   const [audits, setAudits] = useState([]);
-  const [clientForm, setClientForm] = useState({ name: '', company: '', email: '', phone: '', city: '', notes: '' });
+  const [clientForm, setClientForm] = useState({ name: '', company: '', email: '', phone: '', website: '', address: '', city: '', notes: '' });
+  const [clientSearch, setClientSearch] = useState('');
+  const [selectedClient, setSelectedClient] = useState('');
   const [editClient, setEditClient] = useState(null);
   const [projectForm, setProjectForm] = useState({ name: '', clientId: '', websiteUrl: '', status: 'Active' });
   const [editProject, setEditProject] = useState(null);
@@ -36,7 +38,7 @@ export default function ProjectsPage() {
     if (!clientForm.name.trim()) return toast('Client name is required.', 'error');
     if (editClient) { update('clients', editClient, clientForm); toast('Client updated.'); }
     else { add('clients', { userId: user.id, ...clientForm }); logActivity(user.id, `Added client ${clientForm.name}`); toast('Client added.'); }
-    setClientForm({ name: '', company: '', email: '', phone: '', city: '', notes: '' }); setEditClient(null); refresh();
+    setClientForm({ name: '', company: '', email: '', phone: '', website: '', address: '', city: '', notes: '' }); setEditClient(null); refresh();
   };
   const deleteClient = (c) => {
     if (!confirm(`Delete client "${c.name}"? Their projects stay but become unassigned.`)) return;
@@ -107,24 +109,34 @@ export default function ProjectsPage() {
             {input(clientForm, setClientForm, 'company', 'Company', 'Business name')}
             {input(clientForm, setClientForm, 'email', 'Email', 'client@example.com', 'email')}
             {input(clientForm, setClientForm, 'phone', 'Phone', '+1 555 000 1234')}
+            {input(clientForm, setClientForm, 'website', 'Website', 'https://example.com')}
+            {input(clientForm, setClientForm, 'address', 'Address', 'Street address')}
             {input(clientForm, setClientForm, 'city', 'City', 'Austin')}
             {input(clientForm, setClientForm, 'notes', 'Notes', 'Anything to remember')}
           </div>
           <div style={{ display: 'flex', gap: 10, marginTop: 14 }}>
             <button className="btn" onClick={saveClient}>{editClient ? 'Save changes' : 'Add client'}</button>
-            {editClient && <button className="btn-ghost" onClick={() => { setEditClient(null); setClientForm({ name: '', company: '', email: '', phone: '', city: '', notes: '' }); }}>Cancel</button>}
+            {editClient && <button className="btn-ghost" onClick={() => { setEditClient(null); setClientForm({ name: '', company: '', email: '', phone: '', website: '', address: '', city: '', notes: '' }); }}>Cancel</button>}
           </div>
           <div style={{ marginTop: 18 }}>
+            {clients.length > 0 && (
+              <input className="inp" style={{ marginBottom: 6 }} placeholder="Search clients by name, company, email, phone or city…"
+                value={clientSearch} onChange={e => setClientSearch(e.target.value)} aria-label="Search clients" />
+            )}
             {clients.length === 0 ? <Empty title="No clients yet" hint="Add your first client above." />
-              : clients.map(c => (
+              : clients.filter(c => !clientSearch.trim() || [c.name, c.company, c.email, c.phone, c.city, c.website].join(' ').toLowerCase().includes(clientSearch.trim().toLowerCase())).length === 0
+              ? <Empty title="No clients match your search" hint="Try a different name, company or city." />
+              : clients.filter(c => !clientSearch.trim() || [c.name, c.company, c.email, c.phone, c.city, c.website].join(' ').toLowerCase().includes(clientSearch.trim().toLowerCase())).map(c => (
                 <div key={c.id} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '10px 0', borderTop: '1px solid var(--border-soft)' }}>
                   <div style={{ flex: 1 }}>
                     <div style={{ fontWeight: 600 }}>{c.name}{c.company ? ` · ${c.company}` : ''}</div>
-                    <div style={{ fontSize: 13, color: 'var(--muted)' }}>{[c.email, c.phone, c.city].filter(Boolean).join(' · ') || 'No contact details'}</div>
+                    <div style={{ fontSize: 13, color: 'var(--muted)' }}>{[c.email, c.phone, c.website, c.address, c.city].filter(Boolean).join(' · ') || 'No contact details'}</div>
                     {c.notes && <div style={{ fontSize: 13, color: 'var(--muted)' }}>{c.notes}</div>}
                   </div>
                   <button className="btn-ghost" style={{ padding: '6px 12px' }}
-                    onClick={() => { setEditClient(c.id); setClientForm({ name: c.name || '', company: c.company || '', email: c.email || '', phone: c.phone || '', city: c.city || '', notes: c.notes || '' }); }}>Edit</button>
+                    onClick={() => setSelectedClient(selectedClient === c.id ? '' : c.id)}>{selectedClient === c.id ? 'Hide history' : 'History'}</button>
+                  <button className="btn-ghost" style={{ padding: '6px 12px' }}
+                    onClick={() => { setEditClient(c.id); setClientForm({ name: c.name || '', company: c.company || '', email: c.email || '', phone: c.phone || '', website: c.website || '', address: c.address || '', city: c.city || '', notes: c.notes || '' }); }}>Edit</button>
                   <button className="btn-danger" onClick={() => deleteClient(c)}>Delete</button>
                 </div>))}
           </div>
@@ -185,6 +197,36 @@ export default function ProjectsPage() {
           </div>
         </div>
       </div>
+
+      {selectedClient && (() => {
+        const c = clients.find(x => x.id === selectedClient);
+        if (!c) return null;
+        const cProjects = projects.filter(p => p.clientId === c.id);
+        const cWebsites = websites.filter(w => cProjects.some(p => p.id === w.projectId));
+        const cAudits = audits.filter(a => a.clientId === c.id || cProjects.some(p => p.id === a.projectId));
+        return (
+          <div className="card" style={{ padding: 20, marginBottom: 20 }}>
+            <h2 style={{ fontWeight: 600, fontSize: 17 }}>{c.name}{c.company ? ` · ${c.company}` : ''} — client history</h2>
+            <p style={{ color: 'var(--muted)', fontSize: 13.5, margin: '5px 0 14px' }}>
+              {cProjects.length} project(s) · {cWebsites.length} website(s) · {cAudits.length} audit(s)
+              {[c.email, c.phone, c.website, c.address, c.city].filter(Boolean).length ? ' · ' + [c.email, c.phone, c.website, c.address, c.city].filter(Boolean).join(' · ') : ''}
+            </p>
+            {c.notes && <p style={{ fontSize: 14, marginBottom: 12 }}><strong>Notes:</strong> {c.notes}</p>}
+            {cProjects.length > 0 && <p style={{ fontSize: 14, marginBottom: 8 }}><strong>Projects:</strong> {cProjects.map(p => p.name).join(', ')}</p>}
+            {cWebsites.length > 0 && <p style={{ fontSize: 14, marginBottom: 12, wordBreak: 'break-all' }}><strong>Websites:</strong> {cWebsites.map(w => w.url).join(' · ')}</p>}
+            {cAudits.length === 0
+              ? <Empty title="No audits for this client yet" hint="Attach this client when running an audit and it will appear here." />
+              : <div style={{ overflowX: 'auto' }}><table><thead><tr><th>Date</th><th>Website</th><th>Type</th><th>Score</th><th>Critical</th></tr></thead>
+                  <tbody>{cAudits.map(a => (
+                    <tr key={a.id}><td style={{ whiteSpace: 'nowrap', color: 'var(--muted)' }}>{a.createdAt ? new Date(a.createdAt).toLocaleString() : '—'}</td>
+                      <td style={{ fontWeight: 600, wordBreak: 'break-all' }}>{auditUrl(a)}</td>
+                      <td><span className="badge b-info">{a.type || 'website'}</span></td>
+                      <td>{auditScore(a) != null ? Math.round(auditScore(a)) + '/100' : '—'}</td>
+                      <td>{auditIssues(a).filter(i => i.priority === 'critical').length}</td></tr>))}
+                  </tbody></table></div>}
+          </div>
+        );
+      })()}
 
       <h2 style={{ fontWeight: 600, fontSize: 17, marginBottom: 6 }}>Audits by client / project</h2>
       <p style={{ color: 'var(--muted)', fontSize: 14, marginBottom: 14 }}>
