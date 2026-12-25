@@ -86,13 +86,13 @@ check('broken internal link detected', crawl.brokenLinks.some((b) => b.url.inclu
 check('redirect loop detected', crawl.pages.some((p) => p.redirectLoop) || has('redirect loop'));
 check('redirect loop issue critical', report.issues.some((i) => i.name.includes('Redirect loop') && i.priority === 'critical'));
 check('canonical target 404 detected', (crawl.canonicalChecks || []).some((c) => c.status === 404));
-check('canonical target issue', has('Canonical targets are live'));
+check('canonical target issue', has('Canonical target is dead or redirecting'));
 check('duplicate title issue', has('duplicate title'));
 check('missing H1 issue', has('Missing H1'));
-check('heading hierarchy issue', has('skipped levels'));
-check('invalid JSON-LD issue', has('JSON-LD structured data is valid') && report.issues.some((i) => i.name.includes('JSON-LD') && i.priority === 'warning'));
+check('heading hierarchy issue', has('Heading levels skipped'));
+check('invalid JSON-LD issue', has('Invalid JSON-LD') && report.issues.some((i) => i.name.includes('JSON-LD') && i.priority === 'warning'));
 check('duplicate content signal', has('Duplicate content signal'));
-check('image alt issue', has('Images have alt text'));
+check('image alt issue', has('Images missing alt text'));
 check('not-tested present (robots blocked)', report.summary.notTested >= 1);
 check('no issue duplicated', new Set(report.issues.map((i) => `${i.priority}|${i.name}|${i.url}`)).size === report.issues.length);
 check('score breakdown present', Boolean(report.scoreBreakdown && report.scoreBreakdown.formula));

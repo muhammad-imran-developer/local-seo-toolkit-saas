@@ -1,5 +1,8 @@
 // Rule-based SEO audit scoring. Scores come ONLY from checks that were
 // actually run against crawled data — nothing unchecked is marked passed.
+// Issue titles come from the centralized label registry (issue-labels.mjs):
+// passed = positive wording, failed = problem wording, not-tested = neutral.
+import { labelsForName, titleForOutcome } from './issue-labels.mjs';
 
 const clampScore = (n) => Math.max(0, Math.min(100, Math.round(n)));
 
@@ -14,10 +17,12 @@ const EXAMPLES = {
   'Open Graph tags present': 'Example: <meta property="og:title" content="..."> <meta property="og:type" content="website"> <meta property="og:image" content="https://example.com/og.jpg">',
 };
 
-function issue({ name, url, explanation, why, solution, priority, category, count = 1, example = '' }) {
+function issue({ name, checkId, url, explanation, why, solution, priority, category, count = 1, example = '' }) {
+  const labels = checkId ? null : labelsForName(name);
   return {
-    name, url: url || '', explanation, why, solution, priority, category, count,
-    example: example || EXAMPLES[name] || '',
+    name, checkId: checkId || (labels && labels.id) || undefined,
+    url: url || '', explanation, why, solution, priority, category, count,
+    example: example || EXAMPLES[name] || (labels ? EXAMPLES[labels.pass] : '') || '',
   };
 }
 
@@ -85,7 +90,7 @@ export function buildAuditReport(crawl, opts = {}) {
     return {
       scores: { overall: 0, technical: 0, onPage: 0, content: 0, local: 0 },
       issues,
-      summary: { critical: 1, warning: 0, passed: 0, pagesCrawled: 0 },
+      summary: { critical: 1, warning: 0, passed: 0, notTested: 0, pagesCrawled: 0 },
       pages: [],
       brokenLinks,
       robots,
@@ -119,21 +124,25 @@ export function buildAuditReport(crawl, opts = {}) {
     const passRate = (applicable.length - failures.length) / applicable.length;
     buckets[bucket].possible += weight;
     buckets[bucket].earned += earnedOverride !== null ? earnedOverride(weight, passRate) : weight * passRate;
+    const labels = labelsForName(name);
     if (failures.length === 0) {
       issues.push(issue({
-        name, url: startUrl, explanation: passExplanation, why: passWhy, solution: passSolution,
+        name: labels ? labels.pass : name, checkId: labels && labels.id,
+        url: startUrl, explanation: passExplanation, why: passWhy, solution: passSolution,
         priority: 'passed', category, count: applicable.length,
       }));
     } else {
       for (const page of failures) {
         const detail = failIssue(page) || {};
+        const priority = detail.priority || failPriority;
         issues.push(issue({
-          name: detail.name || name,
+          name: detail.name || (labels ? titleForOutcome(labels.id, priority, detail.count || 1) : name),
+          checkId: labels && labels.id,
           url: page.url,
           explanation: detail.explanation || passExplanation,
           why: detail.why || passWhy,
           solution: detail.solution || passSolution,
-          priority: detail.priority || failPriority,
+          priority,
           category,
           count: detail.count || 1,
           example: detail.example || '',
@@ -150,9 +159,12 @@ export function buildAuditReport(crawl, opts = {}) {
     buckets[bucket].possible += weight;
     const fraction = earnedFraction !== null ? earnedFraction : (passed ? 1 : 0);
     buckets[bucket].earned += weight * Math.max(0, Math.min(1, fraction));
+    const labels = labelsForName(name);
+    const priority = passed ? 'passed' : failPriority;
     issues.push(issue({
-      name, url, explanation, why, solution,
-      priority: passed ? 'passed' : failPriority, category, count, example,
+      name: labels ? titleForOutcome(labels.id, priority, count) : name,
+      checkId: labels && labels.id,
+      url, explanation, why, solution, priority, category, count, example,
     }));
   }
 
@@ -669,6 +681,7 @@ export function buildAuditReport(crawl, opts = {}) {
       ? null
       : (p.skippedHeadingLevels || []).length === 0),
     failIssue: (p) => ({
+      name: `Heading levels skipped (${(p.skippedHeadingLevels || []).join(', ')})`,
       explanation: `Heading levels skip: ${(p.skippedHeadingLevels || []).join(', ')} (e.g. an H3 directly after an H1 with no H2 between).`,
       why: 'A clean H1 > H2 > H3 hierarchy helps Google and screen readers understand the page structure; skipped levels signal sloppy templating.',
       solution: 'Nest headings in order: one H1, H2 for main sections, H3 for sub-sections — do not jump levels for font size.',
@@ -739,16 +752,18 @@ export function buildAuditReport(crawl, opts = {}) {
     const dupPages = dupGroups.reduce((sum, [, ps]) => sum + ps.length, 0);
     buckets[bucket].possible += weight;
     buckets[bucket].earned += weight * Math.max(0, 1 - dupPages / Math.max(1, okPages.length));
+    const labels = labelsForName(name);
     if (dupGroups.length === 0) {
       issues.push(issue({
-        name, url: startUrl,
+        name: labels ? labels.pass : name, checkId: labels && labels.id, url: startUrl,
         explanation: `No duplicates found across ${okPages.length} crawled page(s).`,
         why, solution, priority: 'passed', category, count: okPages.length,
       }));
     } else {
       for (const [value, ps] of dupGroups) {
         issues.push(issue({
-          name, url: ps[0].url,
+          name: labels ? titleForOutcome(labels.id, 'warning', ps.length) : name,
+          checkId: labels && labels.id, url: ps[0].url,
           explanation: `${ps.length} pages share the same value: "${value.slice(0, 90)}" (${ps.map((p) => p.url).join(', ')}).`,
           why, solution, priority: 'warning', category, count: ps.length,
         }));
@@ -938,7 +953,7 @@ export function buildAuditReport(crawl, opts = {}) {
   // re-audits of an unchanged site produce identical issue lists.
   const seenIssue = new Set();
   const deduped = issues.filter((i) => {
-    const k = `${i.priority}|${i.name}|${i.url}`;
+    const k = `${i.priority}|${i.checkId || i.name}|${i.name}|${i.url}`;
     if (seenIssue.has(k)) return false;
     seenIssue.add(k);
     return true;
@@ -982,6 +997,8 @@ export function buildAuditReport(crawl, opts = {}) {
       partial: Boolean(crawl && crawl.partial),
       partialReasons: (crawl && crawl.partialReasons) || [],
       queueRemaining: (crawl && crawl.queueRemaining) || 0,
+      queuedUrls: (crawl && crawl.queuedUrls) || [],
+      pagesCrawled: pages.length,
       robotsBlocked: (crawl && crawl.robotsBlocked) || [],
       duplicateUrlVariants: (crawl && crawl.duplicateUrlVariants) || [],
       linkCheckStats: (crawl && crawl.linkCheckStats) || null,
@@ -1012,7 +1029,11 @@ export function analyzeLocalSeo(business = {}, crawl = null) {
 
   const checks = [];
   const add = (checkName, status, detail, recommendation) => {
-    checks.push({ name: checkName, status, detail, recommendation });
+    const labels = labelsForName(checkName);
+    const title = labels
+      ? titleForOutcome(labels.id, status === 'pass' ? 'passed' : status === 'fail' ? 'warning' : status)
+      : checkName;
+    checks.push({ name: title, checkId: labels && labels.id, status, detail, recommendation });
   };
   const notTested = (checkName, recommendation) => add(
     checkName, 'not-tested',
@@ -1195,7 +1216,7 @@ export function analyzeLocalSeo(business = {}, crawl = null) {
   const score = scored.length ? clampScore((passed / scored.length) * 100) : 0;
 
   const issues = checks.map((c) => issue({
-    name: c.name,
+    name: c.name, checkId: c.checkId,
     url: siteUrl,
     explanation: c.detail,
     why: 'Local signals (NAP consistency, schema, location content) decide map-pack and "near me" visibility.',

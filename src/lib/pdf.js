@@ -4,6 +4,8 @@
 // import during server-side rendering; the library only loads in the browser
 // when a report is actually generated.
 
+import { resolveDisplayTitle } from './seo/issue-labels.mjs';
+
 const NAVY = [15, 42, 74];
 const NAVY_LIGHT = [27, 68, 112];
 const ACCENT = [37, 99, 235];
@@ -170,7 +172,7 @@ export async function generateReportPdf(input = {}) {
 
   const site = clean(websiteUrl || audit.url || audit.websiteUrl);
   const client = clean(clientName || audit.clientName);
-  const dateText = formatDate(audit.createdAt || audit.date);
+  const dateText = formatDate(audit.createdAt || audit.date || audit.generatedAt || audit.report?.generatedAt);
   const generatedText = formatDate(new Date());
   const scores = audit.scores || {};
   const { critical, warnings, passed, notTested } = classifyIssues(audit);
@@ -358,6 +360,49 @@ export async function generateReportPdf(input = {}) {
   doc.text(`${notTested.length} not tested`, MARGIN + 112, y);
   y += 6;
 
+  // Crawl coverage — always explicit; prominent warning when partial.
+  // Scores/counts above are the saved audit's exact values, never recalculated.
+  const crawlMeta = audit.crawlMeta || audit.report?.crawlMeta || {};
+  const pagesCrawled = audit.summary?.pagesCrawled ?? crawlMeta.pagesCrawled
+    ?? (Array.isArray(audit.pages) ? audit.pages.length : null);
+  const queuedUrls = Array.isArray(crawlMeta.queuedUrls) ? crawlMeta.queuedUrls : [];
+  const queueRemaining = crawlMeta.queueRemaining ?? queuedUrls.length;
+  if (crawlMeta.partial) {
+    ensureSpace(30);
+    setFill([254, 243, 199]);
+    setDraw(AMBER);
+    doc.setLineWidth(0.4);
+    const bannerY = y;
+    doc.roundedRect(MARGIN, bannerY, CONTENT_W, 24, 2, 2, 'FD');
+    doc.setFont('helvetica', 'bold');
+    doc.setFontSize(11);
+    setColor([146, 64, 14]);
+    doc.text('PARTIAL CRAWL — the entire website was NOT audited', MARGIN + 4, bannerY + 7);
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9.5);
+    setColor(INK);
+    const reasons = (crawlMeta.partialReasons || []).join('; ');
+    const bannerLines = doc.splitTextToSize(
+      `${pagesCrawled ?? '?'} page(s) were crawled and ${queueRemaining} queued URL(s) were not crawled` +
+      `${reasons ? ` (${reasons})` : ''}. Scores and issues in this report cover only the crawled pages; ` +
+      'uncrawled pages are Not Tested, not passed.',
+      CONTENT_W - 8,
+    );
+    bannerLines.slice(0, 3).forEach((line, i) => doc.text(line, MARGIN + 4, bannerY + 13 + i * 4.6));
+    y = bannerY + 24 + 5;
+    if (queuedUrls.length) {
+      paragraph(`Uncrawled queued URLs (${queueRemaining} total, showing ${Math.min(queuedUrls.length, 20)}):`,
+        { size: 9.5, style: 'bold', gap: 1 });
+      queuedUrls.slice(0, 20).forEach((u) => paragraph(clean(u), { size: 8.5, color: MUTED, indent: 6, gap: 0.8 }));
+      if (queueRemaining > 20) {
+        paragraph(`…and ${queueRemaining - 20} more queued URL(s) not crawled.`, { size: 9, color: MUTED, indent: 6, gap: 3 });
+      }
+    }
+  } else if (pagesCrawled != null) {
+    paragraph(`Crawl coverage: ${pagesCrawled} page(s) crawled${queueRemaining ? `, ${queueRemaining} queued URL(s) not crawled` : ''}.`,
+      { size: 9.5, color: MUTED, gap: 3 });
+  }
+
   const summaryText = typeof audit.summary === 'string'
     ? audit.summary
     : clean(audit.summary?.text || audit.summary?.description);
@@ -368,7 +413,7 @@ export async function generateReportPdf(input = {}) {
 
   /* ---------------- Issues ---------------- */
   function issueBlock(issue, color) {
-    const name = clean(issue?.name || issue?.title || 'Issue');
+    const name = clean(resolveDisplayTitle(issue));
     const priority = clean(issue?.priority || issue?.severity).toUpperCase();
     ensureSpace(16);
     setFill(color);
@@ -416,7 +461,7 @@ export async function generateReportPdf(input = {}) {
   if (passed.length) {
     const cap = 200;
     passed.slice(0, cap).forEach((issue) => {
-      const label = typeof issue === 'string' ? issue : clean(issue?.name || issue?.title);
+      const label = typeof issue === 'string' ? issue : clean(resolveDisplayTitle(issue));
       if (label) bullet(label, GREEN);
     });
     if (passed.length > cap) {
@@ -441,7 +486,7 @@ export async function generateReportPdf(input = {}) {
   const seenActions = new Set();
   for (const issue of [...critical, ...warnings]) {
     const solution = clean(issue?.solution || issue?.recommendation || issue?.fix);
-    const name = clean(issue?.name || issue?.title);
+    const name = clean(resolveDisplayTitle(issue));
     const text = solution || (name ? `Resolve: ${name}` : '');
     const key = text.toLowerCase();
     if (text && !seenActions.has(key)) {

@@ -3,6 +3,7 @@ import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { Inbox, MapPin } from 'lucide-react';
 import { restoreSession, isSupabaseConfigured } from '@/lib/store';
+import { resolveDisplayTitle } from '@/lib/seo/issue-labels.mjs';
 
 export function useAuth(requireAdmin = false) {
   const [user, setUser] = useState(undefined);
@@ -106,7 +107,7 @@ export function IssueList({ issues }) {
       {shown.map((i,idx) => <div key={idx} className="card" style={{padding:16}}>
         <div style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}}>
           <span className={'badge '+(i.priority==='critical'?'b-crit':i.priority==='warning'?'b-warn':i.priority==='not-tested'?'b-gray':'b-pass')}>{i.priority==='not-tested'?'NOT TESTED':i.priority.toUpperCase()}</span>
-          <strong style={{fontSize:15}}>{i.name}</strong>
+          <strong style={{fontSize:15}}>{resolveDisplayTitle(i)}</strong>
           {i.category && <span className="badge b-info">{i.category}</span>}
           {i.count != null && <span className="badge b-gray">{i.count} affected</span>}
         </div>

@@ -897,5 +897,6 @@ export async function crawlSite(startUrl, { limit = 50, deadlineMs = 45000, allo
     partial: partialReasons.length > 0,
     partialReasons,
     queueRemaining: queue.length,
+    queuedUrls: queue.slice(0, 100),
   };
 }

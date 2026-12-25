@@ -5,6 +5,8 @@
 // a fact was not supplied, the copy uses a neutral phrase or a [placeholder]
 // the user must replace before publishing.
 
+import { labelsForName, titleForOutcome } from './seo/issue-labels.mjs';
+
 const clean = (v) => String(v ?? '').trim().replace(/\s+/g, ' ');
 
 function titleCase(v) {
@@ -606,8 +608,13 @@ function boolOf(v) {
  */
 export function gbpChecklistScore(input = {}) {
   const checks = [];
-  const add = (name, status, detail, recommendation, weight = 1) =>
-    checks.push({ name, status, detail, recommendation, weight });
+  const add = (name, status, detail, recommendation, weight = 1) => {
+    const labels = labelsForName(name);
+    const title = labels
+      ? titleForOutcome(labels.id, status === 'pass' ? 'passed' : status)
+      : name;
+    checks.push({ name: title, checkId: labels && labels.id, status, detail, recommendation, weight });
+  };
 
   const name = clean(input.name || input.businessName);
   add(

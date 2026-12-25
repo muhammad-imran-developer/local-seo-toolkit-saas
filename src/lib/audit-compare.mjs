@@ -4,6 +4,8 @@
 // marked not-tested in either audit is excluded from new/fixed logic and
 // reported separately, so "fixed" never means "we stopped checking".
 
+import { issueIdentity } from './seo/issue-labels.mjs';
+
 const norm = (v) => String(v ?? '').trim().toLowerCase().replace(/\s+/g, ' ');
 
 export function issuePriority(issue) {
@@ -15,10 +17,10 @@ export function issuePriority(issue) {
 }
 
 export function issueKey(issue) {
-  // Engine issues are aggregated per check (name + category, with count and
-  // an example URL that can change between crawls), so identity is the
-  // check itself, not the example URL.
-  return [norm(issue?.name || issue?.title), norm(issue?.category)].join('|');
+  // Identity is the check itself (stable checkId; legacy titles from older
+  // audits resolve to the same checkId via the label registry), not the
+  // example URL or the outcome-specific title wording.
+  return issueIdentity(issue);
 }
 
 function indexIssues(audit) {
@@ -48,11 +50,11 @@ export function compareAudits(a, b) {
   const notTestedNamesB = new Set();
   const notTestedNamesA = new Set();
   for (const i of mapB.values()) {
-    if (i.priority === 'passed') passedNamesB.add(norm(i.name || i.title));
-    if (i.priority === 'not-tested') notTestedNamesB.add(norm(i.name || i.title));
+    if (i.priority === 'passed') passedNamesB.add(issueKey(i));
+    if (i.priority === 'not-tested') notTestedNamesB.add(issueKey(i));
   }
   for (const i of mapA.values()) {
-    if (i.priority === 'not-tested') notTestedNamesA.add(norm(i.name || i.title));
+    if (i.priority === 'not-tested') notTestedNamesA.add(issueKey(i));
   }
 
   const newlyDetected = [];
@@ -64,7 +66,7 @@ export function compareAudits(a, b) {
     if (!isProblem(issueB)) continue;
     const issueA = mapA.get(key);
     if (issueA && isProblem(issueA)) remaining.push(issueB);
-    else if (notTestedNamesA.has(norm(issueB.name || issueB.title))) excludedNotTested.push(issueB);
+    else if (notTestedNamesA.has(key)) excludedNotTested.push(issueB);
     else newlyDetected.push(issueB);
   }
   for (const [key, issueA] of mapA) {
@@ -72,10 +74,10 @@ export function compareAudits(a, b) {
     const issueB = mapB.get(key);
     if (issueB && isProblem(issueB)) continue; // remaining, handled above
     if ((issueB && issueB.priority === 'not-tested') ||
-        notTestedNamesB.has(norm(issueA.name || issueA.title))) {
+        notTestedNamesB.has(key)) {
       excludedNotTested.push(issueA);
     } else if ((issueB && issueB.priority === 'passed') ||
-               passedNamesB.has(norm(issueA.name || issueA.title))) {
+               passedNamesB.has(key)) {
       fixed.push(issueA);
     } else {
       // Not present in B and no passed evidence the check ran: cannot claim

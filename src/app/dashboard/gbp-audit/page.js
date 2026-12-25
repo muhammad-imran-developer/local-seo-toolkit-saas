@@ -99,7 +99,7 @@ export default function GbpAuditPage() {
       const issues = checks
         .filter((c) => ['fail', 'failed', 'critical', 'warning', 'warn', 'partial'].includes(String(c.status).toLowerCase()))
         .map((c) => ({
-          name: c.name || c.title || 'GBP check',
+          name: c.name || c.title || 'GBP check', checkId: c.checkId,
           explanation: c.detail || c.explanation || '',
           solution: c.recommendation || c.solution || '',
           priority: ['fail', 'failed', 'critical'].includes(String(c.status).toLowerCase()) ? 'critical' : 'warning',
