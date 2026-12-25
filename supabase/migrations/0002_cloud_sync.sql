@@ -42,7 +42,7 @@ begin
     -- One cloud row per (owner, client id): makes upserts idempotent and
     -- prevents duplicate imports of the same local row.
     execute format(
-      'create unique index if not exists %I on public.%I (user_id, client_id) where client_id is not null',
+      'create unique index if not exists %I on public.%I (user_id, client_id)',
       'uq_' || t || '_user_client', t);
     execute format(
       'create index if not exists %I on public.%I (client_id)',
