@@ -52,15 +52,18 @@ export default function Shell({ user, children, title }) {
   );
   return <div>
     <div className="hidden md:block">{sidebar}</div>
-    {mobileOpen && <div className="md:hidden">{sidebar}</div>}
-    <div style={{marginLeft:0}} className="md:ml-[var(--sbw)]" >
-      <style>{`@media(min-width:768px){.md\\:ml-\\[var\\(--sbw\\)\\]{margin-left:${w}px}}`}</style>
+    {mobileOpen && <div className="md:hidden">
+      <div onClick={()=>setMobileOpen(false)} style={{position:'fixed',inset:0,background:'rgba(7,20,46,.45)',zIndex:49}} />
+      {sidebar}
+    </div>}
+    <div className="shell-main">
+      <style>{`.shell-main{margin-left:0;transition:margin-left .2s ease}@media(min-width:768px){.shell-main{margin-left:${w}px}}`}</style>
       <header style={{position:'sticky',top:0,zIndex:40,background:'rgba(255,255,255,.92)',backdropFilter:'blur(8px)',borderBottom:'1px solid #e3eaf6',padding:'14px 22px',display:'flex',alignItems:'center',gap:14,flexWrap:'wrap'}}>
         <button className="btn-ghost" style={{padding:'7px 12px'}} onClick={()=>{ if(window.innerWidth<768) setMobileOpen(!mobileOpen); else setCollapsed(!collapsed); }}>☰</button>
         <h1 style={{fontSize:20,fontWeight:900,color:'#07142e',flex:1}}>{title}</h1>
         <ModeBadge/>
       </header>
-      <main style={{padding:'22px',maxWidth:1280,margin:'0 auto'}}>{children}</main>
+      <main className="shell-content" style={{maxWidth:1280,margin:'0 auto'}}>{children}</main>
     </div>
   </div>;
 }

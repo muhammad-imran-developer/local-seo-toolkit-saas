@@ -1,5 +1,6 @@
 @tailwind base; @tailwind components; @tailwind utilities;
-*{box-sizing:border-box} body{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f7fc;color:#0f1f3d}
+*{box-sizing:border-box} html,body{overflow-x:hidden} body{font-family:Inter,system-ui,-apple-system,Segoe UI,Roboto,sans-serif;background:#f4f7fc;color:#0f1f3d}
+.shell-content{padding:16px} @media(min-width:768px){.shell-content{padding:22px}}
 a,button{cursor:pointer} input,select,textarea{outline:none}
 input:focus,select:focus,textarea:focus{border-color:#2563eb!important;box-shadow:0 0 0 3px rgba(37,99,235,.15)}
 .card{background:#fff;border:1px solid #e3eaf6;border-radius:16px;box-shadow:0 1px 3px rgba(7,20,46,.06)}
