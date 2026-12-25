@@ -3,7 +3,7 @@ import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
 import { MapPin } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
-import { resetPassword, getSettings, isSupabaseConfigured } from '@/lib/store';
+import { resetPassword, loadPlatformSettings, isSupabaseConfigured } from '@/lib/store';
 import { toast, ModeBadge, Loading } from '@/components/ui';
 
 function ResetPasswordForm() {
@@ -19,7 +19,7 @@ function ResetPasswordForm() {
   const [error, setError] = useState('');
   const [done, setDone] = useState(false);
 
-  useEffect(() => { setPlatform(getSettings().platformName || 'Local SEO Toolkit'); }, []);
+  useEffect(() => { loadPlatformSettings().then(s => setPlatform(s.platformName || 'Local SEO Toolkit')); }, []);
 
   async function submit(e) {
     e.preventDefault();

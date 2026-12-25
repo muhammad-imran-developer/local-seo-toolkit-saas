@@ -5,7 +5,7 @@ import {
   Globe, MapPin, Building2, KeyRound, Swords, Braces, Wrench, PenLine,
   FolderKanban, FileText, ArrowRight,
 } from 'lucide-react';
-import { getSettings, currentUser, isSupabaseConfigured } from '@/lib/store';
+import { getSettings, loadPlatformSettings, restoreSession, isSupabaseConfigured } from '@/lib/store';
 import { ModeBadge } from '@/components/ui';
 
 // ILMA.PK design language: gray-50 page, white cards, brand blue #2563eb,
@@ -42,7 +42,8 @@ export default function HomePage() {
   useEffect(() => {
     const s = getSettings();
     if (s.platformName) setPlatform(s.platformName);
-    setUser(currentUser());
+    loadPlatformSettings().then(cs => { if (cs.platformName) setPlatform(cs.platformName); });
+    restoreSession().then(u => setUser(u)).catch(() => setUser(null));
   }, []);
 
   return (

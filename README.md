@@ -127,7 +127,18 @@ real backend.
   `business`; self-registration can never create an admin).
 - User data is stored in Postgres tables protected by **Row Level Security**:
   each user can only access their own rows; admins can access everything.
+  Suspended users lose data access at the RLS level too.
+- On login/session restore, profile, collections and platform settings are
+  pulled from Supabase; every insert/update/delete is pushed back through a
+  persistent retry queue (sync failures are shown, never silently dropped).
 - Data syncs across devices and survives browser-storage clears.
+- Existing Local Mode data is never deleted: **Settings → Import my local
+  data into my cloud account** uploads it (duplicates skipped). JSON
+  export/import also works in both modes.
+- The seeded `admin@localseotoolkit.app` account exists **only in Local
+  Mode**; in Cloud Mode the admin is a real Supabase user promoted by SQL.
+
+**Full step-by-step guide: [SUPABASE_SETUP.md](SUPABASE_SETUP.md)**
 
 ---
 
@@ -136,11 +147,13 @@ real backend.
 1. **Create a project** at <https://supabase.com> (the free tier is enough
    to start). Pick a region close to your users and save the database
    password somewhere safe.
-2. **Run the migration.** In the Supabase dashboard open **SQL Editor → New
-   query**, paste the contents of
-   [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql),
-   and click **Run**. This creates all tables, indexes, RLS policies, the
-   signup trigger and the seeded `platform_settings` row.
+2. **Run the migrations in order.** In the Supabase dashboard open
+   **SQL Editor → New query**, paste and run
+   [`supabase/migrations/0001_init.sql`](supabase/migrations/0001_init.sql)
+   (tables, indexes, RLS policies, signup trigger, platform-settings seed),
+   then paste and run
+   [`supabase/migrations/0002_cloud_sync.sql`](supabase/migrations/0002_cloud_sync.sql)
+   (sync `client_id`/`data` columns, per-user settings, suspended-user RLS).
    (With the Supabase CLI instead: `supabase link --project-ref <ref>` then
    `supabase db push`.)
 3. **Configure Auth.** Dashboard → **Authentication → Providers**: make sure
@@ -152,9 +165,10 @@ real backend.
    - **Redirect URLs**: add both your local and production origins, e.g.
      `http://localhost:3000/**` and `https://your-domain.com/**`.
 5. **Copy the API keys.** Dashboard → **Project Settings → API**: copy the
-   **Project URL** and the **anon public** key into your environment
-   variables (see table below). The `service_role` key is server-only —
-   never expose it to the browser.
+   **Project URL** and the **publishable/anon public** key into your
+   environment variables (see table below). Both are public values; the
+   **service-role/secret key is not used by this app at all** — never add
+   it to Vercel or expose it anywhere.
 6. **Create your admin.** Sign up through the app with your real email, then
    promote that account in the SQL editor:
 
@@ -188,7 +202,6 @@ optional — with none set, the app runs in Local Mode.
 | --- | --- | --- | --- |
 | `NEXT_PUBLIC_SUPABASE_URL` | For Supabase Mode | Supabase → Project Settings → API | Project URL, e.g. `https://xxxx.supabase.co` |
 | `NEXT_PUBLIC_SUPABASE_ANON_KEY` | For Supabase Mode | Supabase → Project Settings → API | Anon/public key. Safe in the browser **only because RLS is enabled** |
-| `SUPABASE_SERVICE_ROLE_KEY` | No | Supabase → Project Settings → API | Server-only. Never prefix with `NEXT_PUBLIC_`, never commit it |
 | `PAGESPEED_API_KEY` | No | Google Cloud Console → PageSpeed Insights API | PageSpeed works keyless; a key raises the quota |
 | `NEXT_PUBLIC_SITE_URL` | Recommended | Your deployment URL | e.g. `http://localhost:3000` locally, `https://your-domain.com` in production |
 
@@ -334,7 +347,8 @@ local-seo-toolkit-saas/
 - **RLS is the security boundary** in Supabase Mode. The anon key is public
   by design; never disable RLS on user tables, and test policies with a
   second user account before launch.
-- **Never expose `SUPABASE_SERVICE_ROLE_KEY`** (or the PageSpeed key) to the
+- **The Supabase service-role/secret key is not used by this app** —
+  never add it to Vercel. Never expose the PageSpeed key to the
   browser: no `NEXT_PUBLIC_` prefix, no committing `.env.local` to git.
 - Self-registration cannot create admins — enforced in the signup trigger
   and in RLS policies. Promote admins manually via SQL (see setup step 6).

@@ -7,7 +7,7 @@ import {
   Wrench, PenLine, FolderKanban, FileText, UserRound, Settings, ShieldCheck,
   Menu, X, ChevronDown, LogOut,
 } from 'lucide-react';
-import { logoutUser, getSettings } from '@/lib/store';
+import { logoutUser, getSettings, loadPlatformSettings } from '@/lib/store';
 import { ModeBadge } from './ui';
 
 // ILMA.PK design language: white grouped sidebar, gray-50 page,
@@ -51,7 +51,7 @@ export default function Shell({ user, children, title }) {
   const [mobileOpen, setMobileOpen] = useState(false);
   const [profileOpen, setProfileOpen] = useState(false);
   const [platform, setPlatform] = useState('Local SEO Toolkit');
-  useEffect(() => { setPlatform(getSettings().platformName || 'Local SEO Toolkit'); }, []);
+  useEffect(() => { setPlatform(getSettings().platformName || 'Local SEO Toolkit'); loadPlatformSettings().then(s => setPlatform(s.platformName || 'Local SEO Toolkit')); }, []);
 
   const groups = GROUPS.map((g) => g.heading === 'System' && user && user.role === 'admin'
     ? { ...g, items: [...g.items, ADMIN_ITEM] } : g);

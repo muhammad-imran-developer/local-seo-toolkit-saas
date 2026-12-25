@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import Shell from '@/components/Shell';
 import { useAuth, toast, Loading } from '@/components/ui';
-import { getDB, saveDB, changePassword, isSupabaseConfigured, logActivity } from '@/lib/store';
+import { updateProfile, changePassword, isSupabaseConfigured, logActivity } from '@/lib/store';
 
 const ROLE_LABEL = { admin: 'Admin', seo: 'SEO Specialist', business: 'Business Owner' };
 
@@ -16,14 +16,16 @@ export default function ProfilePage() {
   }, [user]);
   if (!user) return <Loading />;
 
-  const saveProfile = () => {
+  const saveProfile = async () => {
     if (!form.name.trim()) return toast('Name cannot be empty.', 'error');
-    const db = getDB();
-    const row = db.users.find(u => u.id === user.id);
-    if (!row) return toast('Your account record was not found.', 'error');
-    Object.assign(row, { name: form.name.trim(), company: form.company.trim(), phone: form.phone.trim() });
-    saveDB(db); logActivity(user.id, 'Updated profile');
-    toast('Profile saved. Reload the page to see it in the sidebar.');
+    setBusy(true);
+    try {
+      await updateProfile({ name: form.name, company: form.company, phone: form.phone });
+      toast(isSupabaseConfigured
+        ? 'Profile saved to your cloud account. Reload the page to see it in the sidebar.'
+        : 'Profile saved. Reload the page to see it in the sidebar.');
+    } catch (e) { toast(e.message, 'error'); }
+    setBusy(false);
   };
   const savePassword = async () => {
     if (pw.next.length < 8) return toast('New password must be at least 8 characters.', 'error');
@@ -72,7 +74,7 @@ export default function ProfilePage() {
             <div><label className="lbl">Email (cannot be changed here)</label>
               <input className="inp" value={user.email} disabled style={{ background: 'var(--bg)', color: 'var(--muted)' }} /></div>
           </div>
-          <button className="btn" style={{ marginTop: 16 }} onClick={saveProfile}>Save profile</button>
+          <button className="btn" style={{ marginTop: 16 }} onClick={saveProfile} disabled={busy}>Save profile</button>
         </div>
 
         <div style={{ display: 'grid', gap: 18 }}>

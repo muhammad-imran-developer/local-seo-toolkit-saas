@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import Shell from '@/components/Shell';
 import { Check } from 'lucide-react';
 import { useAuth, toast, Loading } from '@/components/ui';
-import { getDB, saveDB, getSettings, isSupabaseConfigured, logActivity } from '@/lib/store';
+import { getDB, getSettings, isSupabaseConfigured, logActivity, updateUserSettings,
+  importLocalDataToCloud, localImportCounts, importDataJSON, clearOwnData, getSyncStatus, syncNow } from '@/lib/store';
 
 const CRAWL_KEY = 'lseo_crawl_limit_pref';
 const OWN_COLLECTIONS = ['clients', 'projects', 'websites', 'audits', 'keywords', 'competitors',
@@ -14,7 +15,10 @@ export default function SettingsPage() {
   const [crawlPref, setCrawlPref] = useState('');
   const [branding, setBranding] = useState({ reportCompany: '', reportLogoUrl: '', reportContact: '' });
   const [counts, setCounts] = useState({});
+  const [importCounts, setImportCounts] = useState({});
+  const [busy, setBusy] = useState(false);
   const settings = getSettings();
+  const sync = getSyncStatus();
 
   const refreshCounts = () => {
     if (!user) return;
@@ -24,29 +28,32 @@ export default function SettingsPage() {
   };
   useEffect(() => {
     if (!user) return;
-    setCrawlPref(localStorage.getItem(CRAWL_KEY) || '');
+    setCrawlPref(user.crawlPref || localStorage.getItem(CRAWL_KEY) || '');
+    setImportCounts(localImportCounts());
     setBranding({ reportCompany: user.reportCompany || user.company || '',
       reportLogoUrl: user.reportLogoUrl || '', reportContact: user.reportContact || '' });
     refreshCounts();
   }, [user]);
   if (!user) return <Loading />;
 
-  const saveCrawl = () => {
+  const saveCrawl = async () => {
     const n = parseInt(crawlPref, 10);
     if (!n || n < 1) return toast('Enter a crawl limit of at least 1 page.', 'error');
     if (n > settings.crawlLimit)
       return toast(`Your preference cannot exceed the platform crawl limit (${settings.crawlLimit} pages).`, 'error');
     localStorage.setItem(CRAWL_KEY, String(n));
+    try { await updateUserSettings({ crawlPref: String(n) }); } catch (e) { return toast(e.message, 'error'); }
     toast(`Default crawl limit set to ${n} pages.`);
   };
-  const saveBranding = () => {
-    const db = getDB();
-    const row = db.users.find(u => u.id === user.id);
-    if (!row) return toast('Your account record was not found.', 'error');
-    Object.assign(row, { reportCompany: branding.reportCompany.trim(),
-      reportLogoUrl: branding.reportLogoUrl.trim(), reportContact: branding.reportContact.trim() });
-    saveDB(db); logActivity(user.id, 'Updated report branding defaults');
-    toast('Report branding defaults saved — they will pre-fill the Reports page.');
+  const saveBranding = async () => {
+    setBusy(true);
+    try {
+      await updateUserSettings({ reportCompany: branding.reportCompany.trim(),
+        reportLogoUrl: branding.reportLogoUrl.trim(), reportContact: branding.reportContact.trim() });
+      logActivity(user.id, 'Updated report branding defaults');
+      toast('Report branding defaults saved — they will pre-fill the Reports page.');
+    } catch (e) { toast(e.message, 'error'); }
+    setBusy(false);
   };
   const exportData = () => {
     const db = getDB();
@@ -60,14 +67,42 @@ export default function SettingsPage() {
     logActivity(user.id, 'Exported own data (JSON)');
     toast('Your data export downloaded.');
   };
-  const clearData = () => {
+  const clearData = async () => {
     const total = Object.values(counts).reduce((n, x) => n + x, 0);
-    if (!confirm(`Delete ALL your data (${total} records: clients, projects, audits, keywords, reports…)? Your account stays, but this cannot be undone.`)) return;
-    const db = getDB();
-    OWN_COLLECTIONS.forEach(c => { db[c] = (db[c] || []).filter(r => r.userId !== user.id); });
-    db.activity = (db.activity || []).filter(r => r.userId !== user.id);
-    saveDB(db); logActivity(user.id, 'Cleared all own data');
-    refreshCounts(); toast('All your data has been deleted.');
+    if (!confirm(`Delete ALL your data (${total} records: clients, projects, audits, keywords, reports…)?${isSupabaseConfigured ? ' This also deletes it from the cloud database.' : ''} Your account stays, but this cannot be undone.`)) return;
+    setBusy(true);
+    try {
+      await clearOwnData();
+      refreshCounts(); setImportCounts(localImportCounts());
+      toast('All your data has been deleted.');
+    } catch (e) { toast(e.message, 'error'); }
+    setBusy(false);
+  };
+  const importLocal = async () => {
+    const total = Object.values(importCounts).reduce((n, x) => n + x, 0);
+    if (!confirm(`Upload ${total} local records from this browser into your cloud account? Records already in the cloud are skipped (no duplicates). Local copies stay in this browser.`)) return;
+    setBusy(true);
+    try {
+      const summary = await importLocalDataToCloud();
+      const done = Object.values(summary).reduce((n, x) => n + x, 0);
+      refreshCounts(); setImportCounts(localImportCounts());
+      toast(`Imported ${done} local records into your cloud account.`);
+    } catch (e) { toast(e.message, 'error'); }
+    setBusy(false);
+  };
+  const importJsonFile = async (e) => {
+    const file = e.target.files?.[0];
+    e.target.value = '';
+    if (!file) return;
+    setBusy(true);
+    try {
+      const payload = JSON.parse(await file.text());
+      const summary = importDataJSON(payload);
+      const done = Object.values(summary).reduce((n, x) => n + x, 0);
+      refreshCounts(); setImportCounts(localImportCounts());
+      toast(`Imported ${done} records from ${file.name}.`);
+    } catch (err) { toast(err.message || 'Could not import that file.', 'error'); }
+    setBusy(false);
   };
   const B = (key, label, ph) => (
     <div><label className="lbl">{label}</label>
@@ -112,9 +147,16 @@ export default function SettingsPage() {
             <>
               <span className="badge b-pass" style={{ fontSize: 14, padding: '6px 14px' }}><Check size={15} /> Supabase connected (Cloud Mode)</span>
               <p style={{ fontSize: 14, marginTop: 12 }}>
-                Accounts use Supabase Auth and your data is mirrored to Supabase tables, so it is available
-                across devices.
+                Accounts use Supabase Auth and your data is saved in the Supabase cloud database, so it is
+                available on any device after login. Changes sync automatically
+                {sync.pending > 0 ? ` — ${sync.pending} change(s) waiting to sync.` : '.'}
               </p>
+              {sync.pending > 0 && (
+                <button className="btn-ghost" style={{ marginTop: 10 }} disabled={busy}
+                  onClick={async () => { setBusy(true); const r = await syncNow(); setBusy(false);
+                    toast(r.failed ? `${r.failed} change(s) still could not sync.` : 'All changes synced.', r.failed ? 'error' : 'success'); }}>
+                  Retry sync now</button>
+              )}
             </>
           ) : (
             <>
@@ -137,8 +179,23 @@ export default function SettingsPage() {
           </div>
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <button className="btn" onClick={exportData}>Export my data (JSON)</button>
-            <button className="btn-danger" onClick={clearData}>Clear my data</button>
+            <label className="btn-ghost" style={{ cursor: 'pointer' }}>
+              Import data (JSON)
+              <input type="file" accept="application/json,.json" style={{ display: 'none' }} onChange={importJsonFile} />
+            </label>
+            <button className="btn-danger" onClick={clearData} disabled={busy}>Clear my data</button>
           </div>
+          {isSupabaseConfigured && Object.values(importCounts).reduce((n, x) => n + x, 0) > 0 && (
+            <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 12, padding: 14, marginTop: 14, fontSize: 14 }}>
+              <strong>Local data found in this browser:</strong>{' '}
+              {Object.entries(importCounts).filter(([, n]) => n > 0).map(([c, n]) => `${c}: ${n}`).join(' · ')}.
+              Upload it into your cloud account so it is available on every device. Nothing is deleted locally.
+              <div style={{ marginTop: 10 }}>
+                <button className="btn" onClick={importLocal} disabled={busy}>
+                  {busy ? <span className="spin" /> : null} Import my local data into my cloud account</button>
+              </div>
+            </div>
+          )}
           <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 12 }}>
             Export downloads everything you own as one JSON file. “Clear my data” permanently deletes your
             clients, projects, audits and other records, but keeps your account.

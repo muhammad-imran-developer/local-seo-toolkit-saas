@@ -2,13 +2,14 @@
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
 import { Inbox } from 'lucide-react';
-import { currentUser, ensureSeed, isSupabaseConfigured } from '@/lib/store';
+import { restoreSession, isSupabaseConfigured } from '@/lib/store';
 
 export function useAuth(requireAdmin = false) {
   const [user, setUser] = useState(undefined);
   const router = useRouter();
   useEffect(() => { (async () => {
-    await ensureSeed(); const u = currentUser();
+    let u = null;
+    try { u = await restoreSession(); } catch { u = null; }
     if (!u) { router.replace('/login'); return; }
     if (requireAdmin && u.role !== 'admin') { router.replace('/dashboard'); return; }
     setUser(u);
@@ -19,6 +20,11 @@ let toastFn = null;
 export function toast(msg, type = 'success') { if (toastFn) toastFn(msg, type); }
 export function ToastHost() {
   const [items, setItems] = useState([]);
+  useEffect(() => {
+    const onSyncError = (e) => toast(e.detail, 'error');
+    window.addEventListener('lseo-sync-error', onSyncError);
+    return () => window.removeEventListener('lseo-sync-error', onSyncError);
+  }, []);
   useEffect(() => { toastFn = (msg, type) => {
     const id = Date.now() + Math.random();
     setItems(p => [...p, { id, msg, type }]);
@@ -55,7 +61,7 @@ export function Loading({ text = 'Loading…' }) {
 }
 export function ModeBadge() {
   return isSupabaseConfigured
-    ? <span className="badge b-pass">Cloud Mode · Supabase connected</span>
+    ? <span className="badge b-pass" title="Accounts and data are stored in Supabase and sync across devices.">Cloud Mode · Supabase connected</span>
     : <span className="badge b-warn" title="Data is stored in this browser only. Add Supabase env vars for cloud storage.">Local Mode · data in this browser</span>;
 }
 export function IssueList({ issues }) {

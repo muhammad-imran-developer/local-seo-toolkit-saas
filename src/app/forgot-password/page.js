@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { MapPin } from 'lucide-react';
-import { requestPasswordReset, ensureSeed, getSettings, isSupabaseConfigured } from '@/lib/store';
+import { requestPasswordReset, loadPlatformSettings, isSupabaseConfigured } from '@/lib/store';
 import { toast, ModeBadge } from '@/components/ui';
 
 export default function ForgotPasswordPage() {
@@ -14,7 +14,7 @@ export default function ForgotPasswordPage() {
   const [localResetLink, setLocalResetLink] = useState('');
 
   useEffect(() => {
-    (async () => { await ensureSeed(); setPlatform(getSettings().platformName || 'Local SEO Toolkit'); })();
+    (async () => { const s = await loadPlatformSettings(); setPlatform(s.platformName || 'Local SEO Toolkit'); })();
   }, []);
 
   async function submit(e) {

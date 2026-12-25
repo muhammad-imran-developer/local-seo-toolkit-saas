@@ -3,7 +3,8 @@ import { useEffect, useState } from 'react';
 import Shell from '@/components/Shell';
 import { Check } from 'lucide-react';
 import { useAuth, toast, Empty, Loading, BarChart } from '@/components/ui';
-import { getDB, saveDB, getSettings, updateSettings, isSupabaseConfigured, TOOLS, logActivity } from '@/lib/store';
+import { getDB, saveDB, getSettings, updateSettings, isSupabaseConfigured, TOOLS, logActivity,
+  fetchAdminOverview, adminUpdateUser } from '@/lib/store';
 
 const TABS = [['users', 'Users'], ['tools', 'Tools & Limits'], ['activity', 'Projects & Activity'],
   ['platform', 'Platform Settings'], ['system', 'System']];
@@ -21,6 +22,8 @@ export default function AdminPage() {
   const [editUser, setEditUser] = useState(null);
   const [limits, setLimits] = useState({ crawlLimit: '', usageLimitPerDay: '' });
   const [platform, setPlatform] = useState({});
+  const [cloud, setCloud] = useState(null); // Supabase admin overview (Cloud Mode)
+  const [cloudError, setCloudError] = useState('');
 
   const refresh = () => {
     const d = getDB(); setDb(d);
@@ -30,48 +33,62 @@ export default function AdminPage() {
       primaryColor: s.primaryColor || '#2563eb', homepageTitle: s.homepageTitle || '',
       metaDescription: s.metaDescription || '' });
   };
-  useEffect(() => { if (user) refresh(); }, [user]);
+  const refreshCloud = async () => {
+    if (!isSupabaseConfigured) return;
+    try { setCloud(await fetchAdminOverview()); setCloudError(''); }
+    catch (e) { setCloudError(e.message); }
+  };
+  useEffect(() => { if (user) { refresh(); refreshCloud(); } }, [user]);
   if (!user || !db || !settings) return <Loading />;
 
-  const mutateUser = (id, patch, msg) => {
-    const d = getDB();
-    const row = d.users.find(u => u.id === id);
-    if (!row) return toast('User not found.', 'error');
-    Object.assign(row, patch); saveDB(d); refresh(); toast(msg);
+  const mutateUser = async (id, patch, msg) => {
+    try {
+      await adminUpdateUser(id, patch);
+      refresh(); await refreshCloud(); toast(msg);
+    } catch (e) { toast(e.message, 'error'); }
   };
   const deleteUser = (u) => {
     if (u.id === user.id) return toast('You cannot delete your own admin account.', 'error');
+    if (isSupabaseConfigured)
+      return toast('Cloud accounts cannot be deleted from here (that needs the Supabase dashboard). Suspend the user instead — suspended users lose all data access.', 'error');
     if (!confirm(`Delete user "${u.name}" (${u.email})? Their data records are kept but orphaned.`)) return;
     const d = getDB(); d.users = d.users.filter(x => x.id !== u.id); saveDB(d);
     logActivity(user.id, `Admin deleted user ${u.email}`); refresh(); toast('User deleted.');
   };
-  const toggleTool = (t) => {
+  const toggleTool = async (t) => {
     const next = { ...settings.toolsEnabled, [t]: settings.toolsEnabled?.[t] === false };
-    updateSettings({ toolsEnabled: next }); refresh();
+    try { await updateSettings({ toolsEnabled: next }); } catch (e) { return toast(e.message, 'error'); }
+    refresh();
     toast(`${toolLabel(t)} ${next[t] ? 'enabled' : 'disabled'} for all users.`);
   };
-  const saveLimits = () => {
+  const saveLimits = async () => {
     const crawlLimit = parseInt(limits.crawlLimit, 10);
     const usageLimitPerDay = parseInt(limits.usageLimitPerDay, 10);
     if (!crawlLimit || crawlLimit < 1 || !usageLimitPerDay || usageLimitPerDay < 1)
       return toast('Both limits must be numbers of at least 1.', 'error');
-    updateSettings({ crawlLimit, usageLimitPerDay }); refresh(); toast('Limits updated.');
+    try { await updateSettings({ crawlLimit, usageLimitPerDay }); } catch (e) { return toast(e.message, 'error'); }
+    refresh(); toast('Limits updated.');
   };
-  const savePlatform = () => {
+  const savePlatform = async () => {
     if (!platform.platformName.trim()) return toast('Platform name cannot be empty.', 'error');
-    updateSettings(platform); refresh();
+    try { await updateSettings(platform); } catch (e) { return toast(e.message, 'error'); }
+    refresh();
     toast('Platform settings saved. Reload to see name/logo changes in the sidebar and homepage.');
   };
 
-  const users = db.users.filter(u =>
+  const allUsers = cloud ? cloud.users : db.users;
+  const allProjects = cloud ? cloud.projects : db.projects;
+  const allAudits = cloud ? cloud.audits : db.audits;
+  const allActivity = cloud ? cloud.activity : db.activity;
+  const users = allUsers.filter(u =>
     !search.trim() || `${u.name} ${u.email} ${u.role} ${u.company || ''}`.toLowerCase().includes(search.trim().toLowerCase()));
-  const ownerName = (id) => db.users.find(u => u.id === id)?.name || 'Unknown user';
-  const failedAudits = db.audits.filter(a => a.status === 'failed' || a.error);
+  const ownerName = (id) => allUsers.find(u => u.id === id)?.name || db.users.find(u => u.id === id)?.name || 'Unknown user';
+  const failedAudits = allAudits.filter(a => a.status === 'failed' || a.error);
   const last7 = [...Array(7)].map((_, i) => {
     const d = new Date(); d.setDate(d.getDate() - (6 - i));
     const key = d.toISOString().slice(0, 10);
     return { label: d.toLocaleDateString(undefined, { weekday: 'short' }),
-      value: db.audits.filter(a => (a.createdAt || '').startsWith(key)).length };
+      value: allAudits.filter(a => (a.createdAt || '').startsWith(key)).length };
   });
   const P = (key, label, ph, area) => (
     <div key={key} style={area ? { gridColumn: '1 / -1' } : {}}>
@@ -86,16 +103,32 @@ export default function AdminPage() {
 
   return (
     <Shell user={user} title="Admin Panel">
+      {cloudError && (
+        <p style={{ background: '#fee2e2', border: '1px solid #fecaca', color: '#b91c1c', borderRadius: 12, padding: 12, fontSize: 14, marginBottom: 14 }}>
+          Could not load cloud admin data: {cloudError}
+        </p>)}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))', gap: 14, marginBottom: 18 }}>
+        {[['Total users', cloud ? cloud.totalUsers : db.users.length],
+          ['Active users', cloud ? cloud.activeUsers : db.users.filter(u => u.status !== 'suspended').length],
+          ...(cloud ? [['Active last 30 days', cloud.activeLast30Days]] : []),
+          ['Total audits', allAudits.length],
+          ['Projects', cloud ? cloud.counts.projects : db.projects.length]]
+          .map(([label, n]) => (
+            <div key={label} className="card fade" style={{ padding: 18 }}>
+              <div style={{ fontSize: 13, color: 'var(--muted)' }}>{label}</div>
+              <div style={{ fontSize: 26, fontWeight: 600, color: 'var(--ink)', marginTop: 2 }}>{n}</div>
+            </div>))}
+      </div>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 18 }}>
         {TABS.map(([k, label]) => (
           <button key={k} className={tab === k ? 'btn' : 'btn-ghost'} style={{ padding: '8px 14px' }}
-            onClick={() => { setTab(k); refresh(); }}>{label}</button>
+            onClick={() => { setTab(k); refresh(); refreshCloud(); }}>{label}</button>
         ))}
       </div>
 
       {tab === 'users' && (
         <div className="card fade" style={{ padding: 22 }}>
-          <h2 style={{ fontWeight: 600, fontSize: 16, marginBottom: 6 }}>Users ({db.users.length})</h2>
+          <h2 style={{ fontWeight: 600, fontSize: 16, marginBottom: 6 }}>Users ({allUsers.length})</h2>
           {!isSupabaseConfigured && (
             <p style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 12, padding: 12, fontSize: 14, marginBottom: 14 }}>
               <strong>Local Mode:</strong> only accounts created in this browser exist here. Connect Supabase
@@ -178,8 +211,12 @@ export default function AdminPage() {
       {tab === 'activity' && (
         <div className="fade">
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))', gap: 14, marginBottom: 18 }}>
-            {[['Users', db.users.length], ['Clients', db.clients.length], ['Projects', db.projects.length],
-              ['Websites', db.websites.length], ['Audits', db.audits.length], ['Reports', db.reports.length]]
+            {[['Users', allUsers.length],
+              ['Clients', cloud ? cloud.counts.clients : db.clients.length],
+              ['Projects', allProjects.length],
+              ['Websites', cloud ? cloud.counts.websites : db.websites.length],
+              ['Audits', allAudits.length],
+              ['Reports', cloud ? cloud.counts.reports : db.reports.length]]
               .map(([label, n]) => (
                 <div key={label} className="card" style={{ padding: 18, textAlign: 'center' }}>
                   <div style={{ fontSize: 30, fontWeight: 700, color: 'var(--ink)' }}>{n}</div>
@@ -188,9 +225,9 @@ export default function AdminPage() {
           </div>
           <div className="card" style={{ padding: 22, marginBottom: 18, overflowX: 'auto' }}>
             <h3 style={{ fontWeight: 600, fontSize: 16, marginBottom: 10 }}>All projects</h3>
-            {db.projects.length === 0 ? <Empty title="No projects yet" hint="Projects created by any user will appear here." />
+            {allProjects.length === 0 ? <Empty title="No projects yet" hint="Projects created by any user will appear here." />
               : <table><thead><tr><th>Project</th><th>Owner</th><th>Website</th><th>Status</th><th>Created</th></tr></thead>
-                  <tbody>{db.projects.map(p => (
+                  <tbody>{allProjects.map(p => (
                     <tr key={p.id}><td style={{ fontWeight: 700 }}>{p.name}</td><td>{ownerName(p.userId)}</td>
                       <td style={{ wordBreak: 'break-all' }}>{p.websiteUrl || '—'}</td>
                       <td><span className="badge b-info">{p.status || 'Active'}</span></td>
@@ -199,9 +236,9 @@ export default function AdminPage() {
           </div>
           <div className="card" style={{ padding: 22, overflowX: 'auto' }}>
             <h3 style={{ fontWeight: 600, fontSize: 16, marginBottom: 10 }}>Recent activity</h3>
-            {db.activity.length === 0 ? <Empty title="No activity yet" hint="Logins, audits and other actions will be logged here." />
+            {allActivity.length === 0 ? <Empty title="No activity yet" hint="Logins, audits and other actions will be logged here." />
               : <table><thead><tr><th>When</th><th>User</th><th>Action</th></tr></thead>
-                  <tbody>{db.activity.slice(0, 50).map(a => (
+                  <tbody>{allActivity.slice(0, 50).map(a => (
                     <tr key={a.id}><td style={{ whiteSpace: 'nowrap' }}>{a.createdAt ? new Date(a.createdAt).toLocaleString() : '—'}</td>
                       <td>{ownerName(a.userId)}</td><td>{a.action}</td></tr>))}
                   </tbody></table>}
@@ -249,7 +286,7 @@ export default function AdminPage() {
               <h3 style={{ fontWeight: 600, fontSize: 16, marginBottom: 6 }}>Audits per day (last 7 days)</h3>
               <BarChart data={last7} />
               <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 8 }}>
-                Total audits: {db.audits.length} · today: {last7[6].value} · daily limit per user: {settings.usageLimitPerDay}
+                Total audits: {allAudits.length} · today: {last7[6].value} · daily limit per user: {settings.usageLimitPerDay}
               </p>
             </div>
           </div>

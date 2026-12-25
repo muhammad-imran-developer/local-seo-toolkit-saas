@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import { MapPin, Briefcase, Store } from 'lucide-react';
 import { useRouter } from 'next/navigation';
-import { registerUser, ensureSeed, currentUser, getSettings, isSupabaseConfigured, ADMIN_EMAIL } from '@/lib/store';
+import { registerUser, restoreSession, loadPlatformSettings, isSupabaseConfigured, ADMIN_EMAIL } from '@/lib/store';
 import { toast, ModeBadge } from '@/components/ui';
 
 const ROLES = [
@@ -26,9 +26,10 @@ export default function RegisterPage() {
 
   useEffect(() => {
     (async () => {
-      await ensureSeed();
-      setPlatform(getSettings().platformName || 'Local SEO Toolkit');
-      if (currentUser()) router.replace('/dashboard');
+      const s = await loadPlatformSettings();
+      setPlatform(s.platformName || 'Local SEO Toolkit');
+      const existing = await restoreSession().catch(() => null);
+      if (existing) router.replace(existing.role === 'admin' ? '/dashboard/admin' : '/dashboard');
     })();
   }, [router]);
 
