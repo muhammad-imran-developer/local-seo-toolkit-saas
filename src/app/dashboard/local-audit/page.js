@@ -230,7 +230,7 @@ export default function LocalAuditPage() {
             <button type="submit" className="btn" disabled={running} style={{ marginTop: 18, padding: '12px 28px', fontSize: 15 }}>
               {running ? <><span className="spin" /> Running local audit…</> : 'Run local audit'}
             </button>
-            {running && <Loading text="Crawling the website and verifying local SEO signals…" />}
+            {running && <Loading variant="progress" text="Crawling the website and verifying local SEO signals…" />}
           </form>
 
           {current && (

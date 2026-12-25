@@ -211,7 +211,7 @@ export default function ToolsPage() {
           )}
           <button className="btn" style={{ marginTop: 16 }} onClick={run} disabled={busy}>
             {busy ? <span className="spin" /> : null}{busy ? 'Running…' : 'Run check'}</button>
-          {busy && <Loading text="Running the check — fetching live data…" />}
+          {busy && <Loading variant="progress" text="Running the check — fetching live data…" />}
         </div>
 
         {!result && !busy && <Empty title="No results yet" hint="Pick a tool above, enter your details and run the check. Results are fetched live." />}

@@ -1,6 +1,7 @@
 // SSRF-safe page fetcher + same-host BFS crawler with robots.txt respect,
 // sitemap detection and broken-link checking. Plain JS, cheerio parsing.
 import * as cheerio from 'cheerio';
+import { createHash } from 'node:crypto';
 import { validatePublicUrl } from './ssrf.js';
 
 export const BOT_UA = 'LocalSEOToolkitBot/1.0 (+https://localseotoolkit.app/bot)';
@@ -21,14 +22,27 @@ function sameHost(a, b) {
   }
 }
 
-// Dedupe key: drop hash, drop trailing slash (except root), lowercase host.
+// Duplicate-URL normalization (dedupe key). Two URLs are treated as the
+// SAME page when they differ only by:
+//   - scheme (http vs https)          - www vs non-www host
+//   - host letter case                - default port (80/443, dropped by URL)
+//   - fragment (#section)             - trailing slash (/page/ == /page)
+//   - /index.html|htm|php suffix      - tracking query params (utm_*,
+//     gclid, fbclid, msclkid, mc_cid, mc_eid)
+// Remaining query params are sorted so ?a=1&b=2 == ?b=2&a=1.
+// Path letter-case is preserved (paths can be case-sensitive on servers).
+const TRACKING_PARAMS = /^(utm_|gclid$|fbclid$|msclkid$|mc_cid$|mc_eid$|_ga$|yclid$)/i;
 export function urlKey(raw) {
   try {
     const u = new URL(raw);
-    u.hash = '';
-    let path = u.pathname;
+    let path = u.pathname.replace(/\/index\.(html?|php)$/i, '/');
     if (path.length > 1 && path.endsWith('/')) path = path.slice(0, -1);
-    return `${u.protocol}//${u.hostname.toLowerCase()}${u.port ? `:${u.port}` : ''}${path}${u.search}`;
+    const params = [...u.searchParams.entries()]
+      .filter(([k]) => !TRACKING_PARAMS.test(k))
+      .sort(([a], [b]) => (a < b ? -1 : a > b ? 1 : 0));
+    const qs = params.length ? `?${new URLSearchParams(params).toString()}` : '';
+    const port = u.port ? `:${u.port}` : '';
+    return `//${normalizeHost(u.hostname)}${port}${path}${qs}`;
   } catch {
     return String(raw);
   }
@@ -68,22 +82,36 @@ async function readBodyCapped(response, maxBytes) {
  * used to reach private addresses.
  * Never throws: failures come back as { status: 0, error }.
  */
-export async function fetchPage(url, { timeoutMs = 10000, method = 'GET', maxBytes = MAX_HTML_BYTES } = {}) {
+export async function fetchPage(url, { timeoutMs = 10000, method = 'GET', maxBytes = MAX_HTML_BYTES, allowPrivateForTests = false } = {}) {
   const started = Date.now();
   const redirectChain = [];
+  const redirectHops = []; // [{url, status, location}]
+  const seenKeys = new Set();
   let current = String(url || '');
   let lastStatus = 0;
 
   for (let hop = 0; hop <= MAX_REDIRECTS; hop += 1) {
-    const validation = await validatePublicUrl(current);
+    const validation = allowPrivateForTests
+      ? { ok: true, url: new URL(current), error: null }
+      : await validatePublicUrl(current);
     if (!validation.ok) {
       return {
-        url: current, status: 0, redirectChain, headers: {}, html: '', text: '',
+        url: current, status: 0, redirectChain, redirectHops, redirectLoop: false, headers: {}, html: '', text: '',
         contentType: '', responseTimeMs: Date.now() - started,
         error: validation.error || 'URL blocked by SSRF protection.',
       };
     }
     current = validation.url.toString();
+    const currentKey = urlKey(current);
+    if (seenKeys.has(currentKey)) {
+      return {
+        url: current, status: lastStatus, redirectChain, redirectHops, redirectLoop: true,
+        headers: {}, html: '', text: '', contentType: '',
+        responseTimeMs: Date.now() - started,
+        error: `Redirect loop detected: ${current} was already visited in this chain (${[...redirectChain, current].join(' -> ')}).`,
+      };
+    }
+    seenKeys.add(currentKey);
 
     const controller = new AbortController();
     const timer = setTimeout(() => controller.abort(), timeoutMs);
@@ -103,7 +131,7 @@ export async function fetchPage(url, { timeoutMs = 10000, method = 'GET', maxByt
       clearTimeout(timer);
       const timedOut = err && (err.name === 'AbortError' || err.name === 'TimeoutError');
       return {
-        url: current, status: 0, redirectChain, headers: {}, html: '', text: '',
+        url: current, status: 0, redirectChain, redirectHops, redirectLoop: false, headers: {}, html: '', text: '',
         contentType: '', responseTimeMs: Date.now() - started,
         error: timedOut
           ? `Request timed out after ${Math.round(timeoutMs / 1000)}s.`
@@ -125,16 +153,16 @@ export async function fetchPage(url, { timeoutMs = 10000, method = 'GET', maxByt
       try { if (response.body) await response.body.cancel(); } catch { /* ignore */ }
       if (!location) {
         return {
-          url: current, status: response.status, redirectChain, headers, html: '', text: '',
+          url: current, status: response.status, redirectChain, redirectHops, redirectLoop: false, headers, html: '', text: '',
           contentType, responseTimeMs: Date.now() - started,
           error: 'Redirect response had no Location header.',
         };
       }
       if (hop === MAX_REDIRECTS) {
         return {
-          url: current, status: response.status, redirectChain, headers, html: '', text: '',
+          url: current, status: response.status, redirectChain, redirectHops, redirectLoop: false, headers, html: '', text: '',
           contentType, responseTimeMs: Date.now() - started,
-          error: `Too many redirects (more than ${MAX_REDIRECTS}).`,
+          error: `Too many redirects (more than ${MAX_REDIRECTS}) — possible redirect loop or overly long chain.`, tooManyRedirects: true,
         };
       }
       let next;
@@ -142,12 +170,13 @@ export async function fetchPage(url, { timeoutMs = 10000, method = 'GET', maxByt
         next = new URL(location, current).toString();
       } catch {
         return {
-          url: current, status: response.status, redirectChain, headers, html: '', text: '',
+          url: current, status: response.status, redirectChain, redirectHops, redirectLoop: false, headers, html: '', text: '',
           contentType, responseTimeMs: Date.now() - started,
           error: 'Redirect Location header was not a valid URL.',
         };
       }
       redirectChain.push(current);
+      redirectHops.push({ url: current, status: response.status, location: next });
       current = next;
       continue;
     }
@@ -176,7 +205,7 @@ export async function fetchPage(url, { timeoutMs = 10000, method = 'GET', maxByt
     }
 
     return {
-      url: current, status: response.status, redirectChain, headers,
+      url: current, status: response.status, redirectChain, redirectHops, redirectLoop: false, headers,
       html, text, contentType, responseTimeMs: Date.now() - started, error: null,
     };
   }
@@ -210,6 +239,9 @@ export function parseRobots(content) {
       }
       current.agents.push(value.toLowerCase());
       lastWasAgent = true;
+    } else if (field === 'crawl-delay' && current) {
+      current.crawlDelay = Number(value) || null;
+      lastWasAgent = false;
     } else if ((field === 'disallow' || field === 'allow') && current) {
       current.rules.push({ type: field, path: value });
       lastWasAgent = false;
@@ -220,32 +252,43 @@ export function parseRobots(content) {
   // Rules that apply to us: our own UA group wins, otherwise the * group.
   const ours = groups.filter((g) => g.agents.some((a) => a && 'localseotoolkitbot'.includes(a.replace(/\*/g, '')) && a !== '*'));
   const star = groups.filter((g) => g.agents.includes('*'));
-  const applicable = (ours.length ? ours : star).flatMap((g) => g.rules);
-  return { sitemaps, rules: applicable, groups };
+  const applicableGroups = ours.length ? ours : star;
+  const applicable = applicableGroups.flatMap((g) => g.rules);
+  const crawlDelay = applicableGroups.map((g) => g.crawlDelay).find((v) => v != null) ?? null;
+  return { sitemaps, rules: applicable, groups, crawlDelay };
 }
 
 export function isDisallowed(rules, pathWithQuery) {
-  let best = null; // { type, length }
+  // RFC 9309 matching: * = any sequence, trailing $ = end anchor.
+  // Longest matching pattern wins; Allow wins ties.
+  let best = null;
   for (const rule of rules || []) {
     if (!rule.path) continue; // empty Disallow = allow all
-    // Simple prefix match; treat a trailing * / $ loosely.
-    const pattern = rule.path.replace(/\*$/, '').replace(/\$$/, '');
-    if (pathWithQuery.startsWith(pattern)) {
-      if (!best || pattern.length > best.length) best = { type: rule.type, length: pattern.length };
+    const pattern = rule.path;
+    const anchored = pattern.endsWith('$');
+    const body = anchored ? pattern.slice(0, -1) : pattern;
+    const regex = new RegExp(
+      `^${body.split('*').map((part) => part.replace(/[.*+?^${'{}'}()|[\]\\]/g, '\\$&')).join('.*')}${anchored ? '$' : ''}`,
+    );
+    if (regex.test(pathWithQuery)) {
+      const length = body.replace(/\*/g, '').length;
+      if (!best || length > best.length || (length === best.length && rule.type === 'allow')) {
+        best = { type: rule.type, length };
+      }
     }
   }
   return best ? best.type === 'disallow' : false;
 }
 
-export async function getRobotsInfo(origin) {
+export async function getRobotsInfo(origin, allowPrivateForTests = false) {
   const robotsUrl = `${origin}/robots.txt`;
-  const res = await fetchPage(robotsUrl, { timeoutMs: 6000, maxBytes: 512 * 1024 });
+  const res = await fetchPage(robotsUrl, { timeoutMs: 6000, maxBytes: 512 * 1024, allowPrivateForTests });
   const found = res.status === 200 && typeof res.text === 'string' && res.text.length > 0
     && !/^\s*</.test(res.text); // an HTML 404 page is not a robots.txt
   if (!found) {
     return {
       found: false, url: robotsUrl, status: res.status || 0, content: '',
-      disallowedCount: 0, rules: [], sitemaps: [], error: res.error || null,
+      disallowedCount: 0, rules: [], sitemaps: [], blocksAll: false, crawlDelay: null, error: res.error || null,
     };
   }
   const parsed = parseRobots(res.text);
@@ -257,20 +300,22 @@ export async function getRobotsInfo(origin) {
     disallowedCount: parsed.rules.filter((r) => r.type === 'disallow' && r.path).length,
     rules: parsed.rules,
     sitemaps: parsed.sitemaps,
+    blocksAll: isDisallowed(parsed.rules, '/'),
+    crawlDelay: parsed.crawlDelay,
     error: null,
   };
 }
 
 // ------------------------------------------------------------------- sitemap
 
-async function fetchSitemapLocs(sitemapUrl) {
-  const res = await fetchPage(sitemapUrl, { timeoutMs: 6000, maxBytes: MAX_HTML_BYTES });
+async function fetchSitemapLocs(sitemapUrl, allowPrivateForTests = false) {
+  const res = await fetchPage(sitemapUrl, { timeoutMs: 6000, maxBytes: MAX_HTML_BYTES, allowPrivateForTests });
   const body = res.html || res.text || '';
   const locs = [...body.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)].map((m) => m[1].trim());
-  return { res, locs, isIndex: /<sitemapindex/i.test(body) };
+  return { res, locs, isIndex: /<sitemapindex/i.test(body), isUrlset: /<urlset/i.test(body) };
 }
 
-export async function getSitemapInfo(origin, robots) {
+export async function getSitemapInfo(origin, robots, allowPrivateForTests = false) {
   const candidates = [];
   for (const s of (robots && robots.sitemaps) || []) candidates.push(s);
   candidates.push(`${origin}/sitemap.xml`);
@@ -281,14 +326,18 @@ export async function getSitemapInfo(origin, robots) {
   for (const candidate of unique) {
     lastUrl = candidate;
     try {
-      const { res, locs, isIndex } = await fetchSitemapLocs(candidate);
+      const { res, locs, isIndex, isUrlset } = await fetchSitemapLocs(candidate, allowPrivateForTests);
       lastStatus = res.status || 0;
       if (res.status === 200 && locs.length > 0) {
         let urlCount = locs.length;
+        let urlCountIsPartial = false;
+        let childCount = 0;
         if (isIndex) {
+          childCount = locs.length;
+          urlCountIsPartial = locs.length > 5;
           // Count URLs inside up to 5 child sitemaps (in parallel).
           const childResults = await Promise.all(
-            locs.slice(0, 5).map((child) => fetchSitemapLocs(child).catch(() => null)),
+            locs.slice(0, 5).map((child) => fetchSitemapLocs(child, allowPrivateForTests).catch(() => null)),
           );
           let counted = 0;
           let anyChild = false;
@@ -300,13 +349,13 @@ export async function getSitemapInfo(origin, robots) {
           }
           if (anyChild) urlCount = counted;
         }
-        return { found: true, url: res.url, status: res.status, urlCount, isIndex };
+        return { found: true, url: res.url, status: res.status, urlCount, isIndex, validXml: Boolean(isIndex || isUrlset), urlCountIsPartial, childCount, sampleUrls: locs.slice(0, 20) };
       }
     } catch {
       // try next candidate
     }
   }
-  return { found: false, url: lastUrl, status: lastStatus, urlCount: 0, isIndex: false };
+  return { found: false, url: lastUrl, status: lastStatus, urlCount: 0, isIndex: false, validXml: false, urlCountIsPartial: false, childCount: 0, sampleUrls: [] };
 }
 
 // ------------------------------------------------------------- page analysis
@@ -363,6 +412,7 @@ export function analyzePage(fetched) {
   const h1 = $('h1').map((_, el) => clean($(el).text())).get().filter(Boolean);
   const h2 = $('h2').map((_, el) => clean($(el).text())).get().filter(Boolean);
   const h3 = $('h3').map((_, el) => clean($(el).text())).get().filter(Boolean);
+  const canonicalCount = $('link[rel="canonical" i]').length;
   const canonicalRaw = $('link[rel="canonical" i]').first().attr('href') || '';
   let canonical = '';
   if (canonicalRaw) {
@@ -383,12 +433,32 @@ export function analyzePage(fetched) {
   // Structured data (JSON-LD @type values, incl. @graph nesting).
   const schemaTypes = [];
   let hasOpeningHoursSchema = false;
+  let invalidJsonLdCount = 0;
+  const localBusinessFields = { name: false, address: false, telephone: false, openingHours: false, geo: false };
+  const collectLocalFields = (node, depth = 0) => {
+    if (!node || depth > 6) return;
+    if (Array.isArray(node)) { node.forEach((n) => collectLocalFields(n, depth + 1)); return; }
+    if (typeof node === 'object') {
+      const types = [].concat(node['@type'] || []).map((t) => String(t).toLowerCase());
+      if (types.some((t) => LOCAL_BUSINESS_TYPES.has(t))) {
+        if (node.name) localBusinessFields.name = true;
+        if (node.address) localBusinessFields.address = true;
+        if (node.telephone) localBusinessFields.telephone = true;
+        if (node.openingHours || node.openingHoursSpecification) localBusinessFields.openingHours = true;
+        if (node.geo) localBusinessFields.geo = true;
+      }
+      Object.values(node).forEach((v) => { if (v && typeof v === 'object') collectLocalFields(v, depth + 1); });
+    }
+  };
   $('script[type="application/ld+json" i]').each((_, el) => {
     const raw = $(el).text();
     if (/openingHours/i.test(raw)) hasOpeningHoursSchema = true;
     try {
-      collectSchemaTypes(JSON.parse(raw), schemaTypes);
+      const parsed = JSON.parse(raw);
+      collectSchemaTypes(parsed, schemaTypes);
+      collectLocalFields(parsed);
     } catch {
+      invalidJsonLdCount += 1;
       // Malformed JSON-LD: still note a @type if one is visible.
       const m = raw.match(/"@type"\s*:\s*"([^"]+)"/g) || [];
       m.forEach((hit) => {
@@ -425,6 +495,7 @@ export function analyzePage(fetched) {
   // Links
   const internal = [];
   const external = [];
+  const rawLinkVariants = []; // every spelling seen, for duplicate-URL detection
   const seenInternal = new Set();
   const seenExternal = new Set();
   $('a[href]').each((_, el) => {
@@ -440,6 +511,7 @@ export function analyzePage(fetched) {
       return;
     }
     const key = urlKey(abs);
+    if (rawLinkVariants.length < 500) rawLinkVariants.push(abs);
     if (sameHost(abs, url)) {
       if (!seenInternal.has(key)) { seenInternal.add(key); internal.push(abs); }
     } else if (!seenExternal.has(key)) {
@@ -452,6 +524,21 @@ export function analyzePage(fetched) {
   $('script, style, noscript, svg').remove();
   const bodyText = clean($('body').text());
   const wordCount = bodyText ? bodyText.split(/\s+/).filter(Boolean).length : 0;
+  const headingLevels = [];
+  $('h1,h2,h3,h4,h5,h6').each((_, el) => {
+    const level = Number(String(el.tagName || el.name || '').replace(/[^1-6]/g, ''));
+    if (level >= 1 && level <= 6) headingLevels.push(level);
+  });
+  const skippedHeadingLevels = [];
+  for (let i = 1; i < headingLevels.length; i += 1) {
+    if (headingLevels[i] > headingLevels[i - 1] + 1) {
+      skippedHeadingLevels.push(`H${headingLevels[i - 1]} -> H${headingLevels[i]}`);
+    }
+  }
+  // Duplicate-content signal: hash of normalized body text (exact-match only).
+  const bodyHash = bodyText.length >= 200
+    ? createHash('sha256').update(bodyText.toLowerCase()).digest('hex').slice(0, 16)
+    : '';
 
   const phones = [...new Set((bodyText.match(PHONE_RE) || []).map((p) => p.trim()))].slice(0, 10);
   const postalCodes = [...new Set(bodyText.match(ZIP_RE) || [])].slice(0, 10);
@@ -476,6 +563,9 @@ export function analyzePage(fetched) {
     url,
     status: fetched.status,
     redirectChain: fetched.redirectChain || [],
+    redirectHops: fetched.redirectHops || [],
+    redirectLoop: Boolean(fetched.redirectLoop),
+    tooManyRedirects: Boolean(fetched.tooManyRedirects),
     title,
     titleLength: title.length,
     metaDescription,
@@ -485,21 +575,30 @@ export function analyzePage(fetched) {
     h3,
     h3Count: h3.length,
     canonical,
+    canonicalCount,
     robotsMeta,
+    xRobotsTag: (fetched.headers && fetched.headers['x-robots-tag']) || '',
     viewport,
     lang,
     og,
     twitterCard,
     structuredData,
+    invalidJsonLdCount,
+    localBusinessFields,
     images: { total: imageTotal, missingAlt: missingAlt.slice(0, 50), emptyAlt, items: imageItems },
     links: {
       internal: internal.slice(0, 300),
       external: external.slice(0, 300),
       internalCount: internal.length,
       externalCount: external.length,
+      rawVariants: rawLinkVariants,
     },
     wordCount,
+    headingLevels: headingLevels.slice(0, 100),
+    skippedHeadingLevels: [...new Set(skippedHeadingLevels)],
+    bodyHash,
     textSample: bodyText.slice(0, 2000),
+    textForSearch: bodyText.slice(0, 20000),
     phones,
     postalCodes,
     hasLocalBusinessSchema,
@@ -530,13 +629,13 @@ function isProbablyHtmlUrl(raw) {
   }
 }
 
-async function checkLinkStatus(targetUrl) {
-  let res = await fetchPage(targetUrl, { timeoutMs: 5000, method: 'HEAD' });
+async function checkLinkStatus(targetUrl, allowPrivateForTests = false) {
+  let res = await fetchPage(targetUrl, { timeoutMs: 5000, method: 'HEAD', allowPrivateForTests });
   // Some servers reject/block HEAD; confirm with GET before calling it broken.
   // (No retry on timeout/DNS failure — a second request rarely helps and
   // would double the time spent on dead hosts.)
-  if ([403, 405, 501].includes(res.status)) {
-    res = await fetchPage(targetUrl, { timeoutMs: 4000, method: 'GET', maxBytes: 64 * 1024 });
+  if ([403, 405, 501, 0].includes(res.status)) {
+    res = await fetchPage(targetUrl, { timeoutMs: 4000, method: 'GET', maxBytes: 64 * 1024, allowPrivateForTests });
   }
   return res;
 }
@@ -559,11 +658,13 @@ async function runPool(items, concurrency, worker, deadlineAt = Infinity) {
  * BFS same-host crawl. Respects robots.txt Disallow rules for * / our UA.
  * Returns pages (pageAnalysis[]), broken links, robots + sitemap info.
  */
-export async function crawlSite(startUrl, { limit = 50, deadlineMs = 45000 } = {}) {
+export async function crawlSite(startUrl, { limit = 50, deadlineMs = 45000, allowPrivateForTests = false } = {}) {
   const deadlineAt = Date.now() + deadlineMs;
   const pageLimit = Math.max(1, Math.min(100, Number(limit) || 50));
   const errors = [];
-  const validation = await validatePublicUrl(startUrl);
+  const validation = allowPrivateForTests
+    ? { ok: true, url: new URL(startUrl), error: null }
+    : await validatePublicUrl(startUrl);
   if (!validation.ok) {
     return {
       startUrl: String(startUrl || ''), finalUrl: '', robots: { found: false, disallowedCount: 0, content: '' },
@@ -574,14 +675,22 @@ export async function crawlSite(startUrl, { limit = 50, deadlineMs = 45000 } = {
   const start = validation.url.toString();
   const origin = validation.url.origin;
 
-  const robots = await getRobotsInfo(origin);
-  const sitemap = await getSitemapInfo(origin, robots);
+  const robots = await getRobotsInfo(origin, allowPrivateForTests);
+  const sitemap = await getSitemapInfo(origin, robots, allowPrivateForTests);
 
   const pages = [];
   const queue = [start];
   const queued = new Set([urlKey(start)]);
   const visited = new Set();
   const referrer = new Map(); // urlKey -> { url, fromPage }
+  const robotsBlocked = [];
+  const variantMap = new Map(); // urlKey -> Set of original URL spellings
+  const noteVariant = (u) => {
+    const k = urlKey(u);
+    if (!variantMap.has(k)) variantMap.set(k, new Set());
+    variantMap.get(k).add(u);
+  };
+  noteVariant(start);
   let finalUrl = start;
   let allowedHost = normalizeHost(validation.url.hostname);
 
@@ -595,7 +704,10 @@ export async function crawlSite(startUrl, { limit = 50, deadlineMs = 45000 } = {
       if (pages.length > 0 || batch.length > 0 || next !== start) {
         try {
           const u = new URL(next);
-          if (isDisallowed(robots.rules, `${u.pathname}${u.search}`)) continue;
+          if (isDisallowed(robots.rules, `${u.pathname}${u.search}`)) {
+            if (robotsBlocked.length < 50 && !robotsBlocked.includes(next)) robotsBlocked.push(next);
+            continue;
+          }
         } catch { continue; }
       }
       visited.add(key);
@@ -605,7 +717,7 @@ export async function crawlSite(startUrl, { limit = 50, deadlineMs = 45000 } = {
 
     const results = await Promise.all(batch.map(async (target) => {
       const remaining = deadlineAt - Date.now();
-      const fetched = await fetchPage(target, { timeoutMs: Math.max(2000, Math.min(10000, remaining)) });
+      const fetched = await fetchPage(target, { timeoutMs: Math.max(2000, Math.min(10000, remaining)), allowPrivateForTests });
       return { target, fetched };
     }));
 
@@ -631,6 +743,7 @@ export async function crawlSite(startUrl, { limit = 50, deadlineMs = 45000 } = {
       // The final URL may differ (redirect); mark it visited too.
       visited.add(urlKey(analysis.url));
 
+      for (const link of analysis.links.rawVariants || analysis.links.internal) noteVariant(link);
       for (const link of analysis.links.internal) {
         const key = urlKey(link);
         if (!referrer.has(key)) referrer.set(key, { url: link, fromPage: analysis.url });
@@ -653,12 +766,16 @@ export async function crawlSite(startUrl, { limit = 50, deadlineMs = 45000 } = {
 
   // ---------------------------------------------------------- broken links
   const brokenLinks = [];
+  const unverifiedLinks = [];
   const brokenSeen = new Set();
-  const addBroken = (url, status, fromPage, type) => {
+  const addBroken = (url, status, fromPage, type, unverified = false) => {
     const key = urlKey(url);
     if (brokenSeen.has(key)) return;
     brokenSeen.add(key);
-    brokenLinks.push({ url, status, fromPage, type });
+    // Status 0 = timeout/network failure: NOT proof the link is broken.
+    // Keep it separate so scores never punish unverified links.
+    if (status === 0 && unverified) unverifiedLinks.push({ url, status, fromPage, type, unverified: true });
+    else brokenLinks.push({ url, status, fromPage, type, unverified: false });
   };
 
   const crawledKeys = new Set();
@@ -690,14 +807,67 @@ export async function crawlSite(startUrl, { limit = 50, deadlineMs = 45000 } = {
 
   // Link checks share whatever is left of the crawl time budget so the
   // whole crawl stays inside the API route's maxDuration.
+  const linkCheckStats = { internalChecked: 0, internalTotal: uncheckedInternal.length, externalChecked: 0, externalTotal: uncheckedExternal.length };
   await runPool(uncheckedInternal.slice(0, 40), 8, async (ref) => {
-    const res = await checkLinkStatus(ref.url);
-    if (res.status >= 400 || res.status === 0) addBroken(ref.url, res.status, ref.fromPage, 'internal');
+    const res = await checkLinkStatus(ref.url, allowPrivateForTests);
+    linkCheckStats.internalChecked += 1;
+    if (res.status >= 400 || res.status === 0) addBroken(ref.url, res.status, ref.fromPage, 'internal', res.status === 0);
   }, deadlineAt);
   await runPool(uncheckedExternal.slice(0, 60), 8, async (ref) => {
-    const res = await checkLinkStatus(ref.url);
-    if (res.status >= 400 || res.status === 0) addBroken(ref.url, res.status, ref.fromPage, 'external');
+    const res = await checkLinkStatus(ref.url, allowPrivateForTests);
+    linkCheckStats.externalChecked += 1;
+    if (res.status >= 400 || res.status === 0) addBroken(ref.url, res.status, ref.fromPage, 'external', res.status === 0);
   }, deadlineAt);
+
+  // Canonical target verification: cross-page canonicals whose target was
+  // not crawled get a real HEAD check (max 20, within remaining budget).
+  const canonicalChecks = [];
+  const crawledByKey = new Map(pages.map((p) => [urlKey(p.url), p]));
+  const canonicalTargets = new Map();
+  for (const page of pages) {
+    if (!page.canonical || page.status >= 400 || page.status === 0) continue;
+    const ck = urlKey(page.canonical);
+    if (ck === urlKey(page.url)) continue;
+    if (!canonicalTargets.has(ck)) canonicalTargets.set(ck, { page: page.url, canonical: page.canonical });
+  }
+  await runPool([...canonicalTargets.values()].slice(0, 20), 8, async (entry) => {
+    const known = crawledByKey.get(urlKey(entry.canonical));
+    if (known) {
+      canonicalChecks.push({ ...entry, status: known.status, redirects: (known.redirectChain || []).length, checked: true });
+      return;
+    }
+    const res = await checkLinkStatus(entry.canonical, allowPrivateForTests);
+    canonicalChecks.push({ ...entry, status: res.status, redirects: (res.redirectChain || []).length, redirectLoop: Boolean(res.redirectLoop), checked: true });
+  }, deadlineAt);
+  const canonicalUnchecked = Math.max(0, canonicalTargets.size - canonicalChecks.length);
+
+  // HTTP -> HTTPS redirect check (only when the site ended up on HTTPS).
+  let httpsRedirect = { checked: false, redirectsToHttps: null, status: 0 };
+  try {
+    const finalU = new URL(finalUrl);
+    if (finalU.protocol === 'https:' && Date.now() < deadlineAt) {
+      const httpUrl = `http://${finalU.host}${finalU.pathname}`;
+      const res = await fetchPage(httpUrl, { timeoutMs: 5000, method: 'HEAD', allowPrivateForTests });
+      httpsRedirect = {
+        checked: res.status > 0, // no response = not tested, never a fail
+        status: res.status,
+        redirectsToHttps: res.url ? res.url.startsWith('https://') : false,
+        finalUrl: res.url || '',
+      };
+    }
+  } catch { /* stays unchecked */ }
+
+  const duplicateUrlVariants = [...variantMap.entries()]
+    .filter(([, variants]) => variants.size > 1)
+    .map(([key, variants]) => ({ key, variants: [...variants].sort() }))
+    .sort((a, b) => (a.key < b.key ? -1 : 1))
+    .slice(0, 50);
+
+  const partialReasons = [];
+  if (pages.length >= pageLimit && queue.length > 0) partialReasons.push(`page limit (${pageLimit}) reached with ${queue.length} URL(s) still queued`);
+  if (Date.now() >= deadlineAt && queue.length > 0) partialReasons.push('crawl time budget reached');
+  if (linkCheckStats.internalChecked < Math.min(40, linkCheckStats.internalTotal)) partialReasons.push('some internal link checks skipped (time budget)');
+  if (linkCheckStats.externalChecked < Math.min(60, linkCheckStats.externalTotal)) partialReasons.push('some external link checks skipped (time budget)');
 
   return {
     startUrl: start,
@@ -709,11 +879,23 @@ export async function crawlSite(startUrl, { limit = 50, deadlineMs = 45000 } = {
       disallowedCount: robots.disallowedCount,
       content: robots.content,
       sitemaps: robots.sitemaps,
+      blocksAll: Boolean(robots.blocksAll),
+      crawlDelay: robots.crawlDelay ?? null,
     },
     sitemap,
     pages,
     brokenLinks,
+    unverifiedLinks,
     crawledCount: pages.length,
     errors,
+    robotsBlocked,
+    duplicateUrlVariants,
+    linkCheckStats,
+    canonicalChecks,
+    canonicalUnchecked,
+    httpsRedirect,
+    partial: partialReasons.length > 0,
+    partialReasons,
+    queueRemaining: queue.length,
   };
 }

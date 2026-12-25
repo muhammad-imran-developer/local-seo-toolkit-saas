@@ -56,8 +56,45 @@ export function Empty({ title, hint, action }) {
     <p style={{color:'var(--muted)',fontSize:14}}>{hint}</p>{action && <div style={{marginTop:16}}>{action}</div>}
   </div>;
 }
-export function Loading({ text = 'Loading…' }) {
-  return <div style={{display:'flex',gap:10,alignItems:'center',padding:30,color:'var(--ink2)',fontWeight:600}}><span className="spin"/>{text}</div>;
+export function Loading({ text = 'Loading…', variant = 'skeleton' }) {
+  if (variant === 'progress') {
+    return (
+      <div role="status" aria-busy="true" style={{ padding: '18px 4px' }}>
+        <p style={{ fontSize: 14, fontWeight: 600, color: 'var(--ink2)', marginBottom: 10 }}>{text}</p>
+        <div className="progress-track"><div className="progress-bar" /></div>
+      </div>
+    );
+  }
+  // Structured skeleton mirroring the dashboard layout (title, stat cards,
+  // content card) so reload/auth-restore looks like a polished SaaS and
+  // content arrival causes no layout shift.
+  const bar = (w, h = 14, extra = {}) => (
+    <div className="skel" style={{ width: w, height: h, ...extra }} />
+  );
+  return (
+    <div role="status" aria-busy="true" aria-label={text} style={{ padding: '6px 0 24px' }}>
+      <span style={{ position: 'absolute', width: 1, height: 1, overflow: 'hidden', clip: 'rect(0 0 0 0)' }}>{text}</span>
+      {bar(240, 26)}
+      {bar(340, 14, { marginTop: 12, maxWidth: '80%' })}
+      <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(170px,1fr))', gap: 14, marginTop: 24 }}>
+        {[0, 1, 2, 3].map((i) => (
+          <div key={i} className="card" style={{ padding: 20, minHeight: 104 }}>
+            {bar(90, 12)}
+            {bar(64, 28, { marginTop: 14 })}
+            {bar(120, 12, { marginTop: 12, maxWidth: '85%' })}
+          </div>
+        ))}
+      </div>
+      <div className="card" style={{ padding: 24, marginTop: 16, minHeight: 260 }}>
+        {bar(180, 18)}
+        {[92, 100, 84, 96, 70].map((w, i) => bar(`${w}%`, 13, { marginTop: i === 0 ? 22 : 14 }))}
+        <div style={{ display: 'flex', gap: 10, marginTop: 26 }}>
+          {bar(120, 36, { borderRadius: 8 })}
+          {bar(120, 36, { borderRadius: 8 })}
+        </div>
+      </div>
+    </div>
+  );
 }
 export function ModeBadge() {
   return isSupabaseConfigured
@@ -66,19 +103,19 @@ export function ModeBadge() {
 }
 export function IssueList({ issues }) {
   const [filter, setFilter] = useState('all');
-  const counts = { critical:0, warning:0, passed:0 };
+  const counts = { critical:0, warning:0, passed:0, 'not-tested':0 };
   (issues||[]).forEach(i => counts[i.priority] = (counts[i.priority]||0)+1);
   const shown = (issues||[]).filter(i => filter==='all' || i.priority===filter);
   return <div>
     <div style={{display:'flex',gap:8,flexWrap:'wrap',marginBottom:14}}>
-      {[['all',`All (${(issues||[]).length})`],['critical',`Critical (${counts.critical})`],['warning',`Warnings (${counts.warning})`],['passed',`Passed (${counts.passed})`]].map(([k,l]) =>
+      {[['all',`All (${(issues||[]).length})`],['critical',`Critical (${counts.critical})`],['warning',`Warnings (${counts.warning})`],['not-tested',`Not tested (${counts['not-tested']})`],['passed',`Passed (${counts.passed})`]].map(([k,l]) =>
         <button key={k} onClick={()=>setFilter(k)} className={filter===k?'btn':'btn-ghost'} style={{padding:'7px 14px'}}>{l}</button>)}
     </div>
     {shown.length===0 && <Empty title="No issues in this category" hint="Nothing to show for this filter."/>}
     <div style={{display:'flex',flexDirection:'column',gap:10}}>
       {shown.map((i,idx) => <div key={idx} className="card" style={{padding:16}}>
         <div style={{display:'flex',gap:10,alignItems:'center',flexWrap:'wrap'}}>
-          <span className={'badge '+(i.priority==='critical'?'b-crit':i.priority==='warning'?'b-warn':'b-pass')}>{i.priority.toUpperCase()}</span>
+          <span className={'badge '+(i.priority==='critical'?'b-crit':i.priority==='warning'?'b-warn':i.priority==='not-tested'?'b-gray':'b-pass')}>{i.priority==='not-tested'?'NOT TESTED':i.priority.toUpperCase()}</span>
           <strong style={{fontSize:15}}>{i.name}</strong>
           {i.category && <span className="badge b-info">{i.category}</span>}
           {i.count != null && <span className="badge b-gray">{i.count} affected</span>}
@@ -87,6 +124,7 @@ export function IssueList({ issues }) {
         {i.explanation && <p style={{fontSize:14,marginTop:8}}>{i.explanation}</p>}
         {i.why && <p style={{fontSize:13.5,color:'var(--muted)',marginTop:4}}><b>Why it matters:</b> {i.why}</p>}
         {i.solution && <p style={{fontSize:13.5,color:'#166534',marginTop:4}}><b>Fix:</b> {i.solution}</p>}
+        {i.example && <p style={{fontSize:12.5,color:'var(--muted)',marginTop:4,wordBreak:'break-all'}}><b>Example:</b> {i.example}</p>}
       </div>)}
     </div>
   </div>;

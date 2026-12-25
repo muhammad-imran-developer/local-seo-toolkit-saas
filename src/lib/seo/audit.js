@@ -3,13 +3,43 @@
 
 const clampScore = (n) => Math.max(0, Math.min(100, Math.round(n)));
 
-function issue({ name, url, explanation, why, solution, priority, category, count = 1 }) {
-  return { name, url: url || '', explanation, why, solution, priority, category, count };
+// Suggested examples shown in the UI/PDF where a concrete snippet helps.
+const EXAMPLES = {
+  'Title tag present': 'Example: <title>Plumber in Austin, TX | ABC Plumbing</title>',
+  'Canonical tag present': 'Example: <link rel="canonical" href="https://example.com/services/">',
+  'Mobile viewport tag present': 'Example: <meta name="viewport" content="width=device-width, initial-scale=1">',
+  'HTML lang attribute set': 'Example: <html lang="en">',
+  'LocalBusiness schema present': 'Example: {"@context":"https://schema.org","@type":"Plumber","name":"ABC Plumbing","telephone":"+1-512-555-0100","address":{...}}',
+  'XML sitemap found': 'Example robots.txt line: Sitemap: https://example.com/sitemap.xml',
+  'Open Graph tags present': 'Example: <meta property="og:title" content="..."> <meta property="og:type" content="website"> <meta property="og:image" content="https://example.com/og.jpg">',
+};
+
+function issue({ name, url, explanation, why, solution, priority, category, count = 1, example = '' }) {
+  return {
+    name, url: url || '', explanation, why, solution, priority, category, count,
+    example: example || EXAMPLES[name] || '',
+  };
 }
 
+// Score formula (transparent + deterministic):
+// - Each check has a weight inside one category bucket (technical / onPage /
+//   content / local). Per-page checks earn weight x pass-rate; site checks
+//   earn weight x earned-fraction (1 = pass, 0 = fail, partial where stated).
+// - Category score = round(100 x earned / possible) for checks that were
+//   actually applicable; checks that could not run add nothing to either
+//   side and are reported as Not Tested instead of Passed.
+// - Overall = round(0.30*technical + 0.30*onPage + 0.20*content + 0.20*local).
+// - No randomness and no date input: re-auditing an unchanged site with the
+//   same crawl limit produces identical scores and issue sets.
+export const SCORE_FORMULA = 'Overall = 30% Technical + 30% On-Page + 20% Content + 20% Local. '
+  + 'Each category = points earned / points possible across checks that actually ran '
+  + '(per-page checks earn proportionally to their pass rate). '
+  + 'Checks that could not run are shown as Not Tested and do not affect the score.';
+
 function trimPage(page) {
+  const { textForSearch, ...rest } = page;
   return {
-    ...page,
+    ...rest,
     textSample: (page.textSample || '').slice(0, 500),
     h2: (page.h2 || []).slice(0, 30),
     h3: (page.h3 || []).slice(0, 30),
@@ -106,6 +136,7 @@ export function buildAuditReport(crawl, opts = {}) {
           priority: detail.priority || failPriority,
           category,
           count: detail.count || 1,
+          example: detail.example || '',
         }));
       }
     }
@@ -114,14 +145,14 @@ export function buildAuditReport(crawl, opts = {}) {
   /** Site-level check: single pass/fail for the whole crawl. */
   function siteCheck({
     bucket, category, weight, name, passed, failPriority = 'warning',
-    explanation, why, solution, url = startUrl, count = 1, earnedFraction = null,
+    explanation, why, solution, url = startUrl, count = 1, earnedFraction = null, example = '',
   }) {
     buckets[bucket].possible += weight;
     const fraction = earnedFraction !== null ? earnedFraction : (passed ? 1 : 0);
     buckets[bucket].earned += weight * Math.max(0, Math.min(1, fraction));
     issues.push(issue({
       name, url, explanation, why, solution,
-      priority: passed ? 'passed' : failPriority, category, count,
+      priority: passed ? 'passed' : failPriority, category, count, example,
     }));
   }
 
@@ -170,6 +201,119 @@ export function buildAuditReport(crawl, opts = {}) {
     passSolution: 'When you move pages, always redirect straight to the final URL.',
   });
 
+  // Redirect loops / excessive chains are critical, never a pass.
+  pageCheck({
+    bucket: 'technical', category: 'Technical', weight: 6, name: 'No redirect loops',
+    failPriority: 'critical',
+    test: (p) => !(p.redirectLoop || p.tooManyRedirects),
+    failIssue: (p) => ({
+      name: p.redirectLoop ? 'Redirect loop detected' : 'Too many redirects (possible loop)',
+      explanation: p.error || `This URL never reaches a final page (${(p.redirectChain || []).join(' -> ')}).`,
+      why: 'A redirect loop makes the page unreachable for visitors and search engines — the URL effectively does not exist.',
+      solution: 'Fix the redirect rules so the URL resolves to one final live page in a single hop; check http/https and www/non-www rules for conflicts.',
+    }),
+    passExplanation: 'No redirect loops were detected on crawled URLs.',
+    passWhy: 'Every URL reaches a final page, so visitors and Google can access the content.',
+    passSolution: 'Keep redirect rules simple: one hop straight to the final URL.',
+  });
+
+  pageCheck({
+    bucket: 'technical', category: 'Technical', weight: 3, name: 'Single canonical tag',
+    test: (p) => (p.status >= 400 || p.status === 0 ? null : (p.canonicalCount ?? (p.canonical ? 1 : 0)) <= 1),
+    failIssue: (p) => ({
+      explanation: `This page declares ${p.canonicalCount} canonical tags.`,
+      why: 'Multiple canonicals are invalid — Google may ignore all of them, losing duplicate-URL control.',
+      solution: 'Keep exactly one canonical tag per page, pointing to the preferred URL.',
+    }),
+    passExplanation: 'No page declares more than one canonical tag.',
+    passWhy: 'A single canonical gives Google an unambiguous indexing signal.',
+    passSolution: 'No action needed.',
+  });
+
+  // Canonical target verification (real HEAD checks done by the crawler).
+  const canonicalChecks = (crawl && crawl.canonicalChecks) || [];
+  if (canonicalChecks.length > 0) {
+    const badCanonicals = canonicalChecks.filter((c) => c.status >= 400 || c.status === 0 || c.redirectLoop);
+    const redirectingCanonicals = canonicalChecks.filter((c) => !(c.status >= 400 || c.status === 0) && (c.redirects || 0) > 0);
+    siteCheck({
+      bucket: 'technical', category: 'Technical', weight: 5, name: 'Canonical targets are live pages',
+      passed: badCanonicals.length === 0 && redirectingCanonicals.length === 0,
+      failPriority: badCanonicals.length ? 'critical' : 'warning',
+      earnedFraction: Math.max(0, 1 - (badCanonicals.length + redirectingCanonicals.length * 0.5) / canonicalChecks.length),
+      explanation: badCanonicals.length
+        ? `${badCanonicals.length} canonical target(s) return errors (e.g. ${badCanonicals[0].page} canonicalises to ${badCanonicals[0].canonical} -> HTTP ${badCanonicals[0].status || 'no response'}).`
+        : redirectingCanonicals.length
+          ? `${redirectingCanonicals.length} canonical target(s) redirect before reaching the final page (canonical chain), e.g. ${redirectingCanonicals[0].canonical}.`
+          : `All ${canonicalChecks.length} cross-page canonical target(s) checked return a live page directly.`,
+      why: 'A canonical pointing to a dead or redirecting URL tells Google to index a page that does not exist, which can drop the original page from results.',
+      solution: 'Point each canonical directly at the final live URL (200 status, no redirects), or make it self-referencing.',
+      count: canonicalChecks.length,
+    });
+  }
+  if ((crawl && crawl.canonicalUnchecked) > 0) {
+    issues.push(issue({
+      name: 'Some canonical targets not checked', url: startUrl,
+      explanation: `${crawl.canonicalUnchecked} cross-page canonical target(s) were not verified (check cap/time budget).`,
+      why: 'Unverified canonicals could point to dead pages; they are reported as Not Tested rather than assumed correct.',
+      solution: 'Re-run the audit, or verify those canonical URLs manually in a browser.',
+      priority: 'not-tested', category: 'Technical', count: crawl.canonicalUnchecked,
+    }));
+  }
+
+  // HTTP -> HTTPS redirect
+  const httpsRedirect = crawl && crawl.httpsRedirect;
+  if (httpsRedirect && httpsRedirect.checked) {
+    siteCheck({
+      bucket: 'technical', category: 'Technical', weight: 4, name: 'HTTP redirects to HTTPS',
+      passed: Boolean(httpsRedirect.redirectsToHttps),
+      explanation: httpsRedirect.redirectsToHttps
+        ? `The http:// version redirects to HTTPS (final: ${httpsRedirect.finalUrl}).`
+        : `The http:// version does not redirect to HTTPS (status ${httpsRedirect.status || 'no response'}, final: ${httpsRedirect.finalUrl || 'unknown'}).`,
+      why: 'Without an http-to-https redirect, duplicate insecure versions of pages can be indexed and visitors may land on the "Not secure" version.',
+      solution: 'Add a site-wide 301 redirect from http:// to https:// (and pick one www/non-www host).',
+    });
+  } else if (pages.some((p) => p.https)) {
+    issues.push(issue({
+      name: 'HTTP-to-HTTPS redirect not tested', url: startUrl,
+      explanation: 'The http:// version could not be checked within the crawl time budget.',
+      why: 'An unchecked redirect is reported honestly instead of assumed correct.',
+      solution: 'Open the http:// version of the homepage and confirm it lands on https://.',
+      priority: 'not-tested', category: 'Technical',
+    }));
+  }
+
+  // Robots.txt configuration problems
+  if (robots.found && robots.blocksAll) {
+    siteCheck({
+      bucket: 'technical', category: 'Technical', weight: 10, name: 'robots.txt does not block the whole site',
+      passed: false, failPriority: 'critical',
+      explanation: 'robots.txt disallows crawling of the homepage (Disallow: / for all crawlers).',
+      why: 'Blocking all crawling prevents Google from reading page content, titles and links — a common leftover from staging sites that kills rankings.',
+      solution: 'Remove the site-wide Disallow: / rule; only block admin/private areas.',
+      url: robots.url || startUrl,
+    });
+  }
+  if (robots.found && !(robots.sitemaps && robots.sitemaps.length)) {
+    issues.push(issue({
+      name: 'robots.txt has no Sitemap reference', url: robots.url || startUrl,
+      explanation: 'robots.txt does not contain a Sitemap: line.',
+      why: 'The Sitemap line helps every search engine discover your XML sitemap automatically.',
+      solution: 'Add a line like: Sitemap: https://your-domain.com/sitemap.xml',
+      priority: 'warning', category: 'Technical',
+      example: 'Sitemap: https://example.com/sitemap.xml',
+    }));
+  }
+  const robotsBlocked = (crawl && crawl.robotsBlocked) || [];
+  if (robotsBlocked.length > 0) {
+    issues.push(issue({
+      name: 'Pages blocked by robots.txt (not crawled)', url: robotsBlocked[0],
+      explanation: `${robotsBlocked.length} linked URL(s) are disallowed by robots.txt and were not crawled (e.g. ${robotsBlocked.slice(0, 3).join(', ')}). Their SEO was not tested.`,
+      why: 'Blocked pages cannot be fully evaluated by Google either; if any should rank, the block must be removed.',
+      solution: 'Review the Disallow rules: keep admin/private areas blocked, unblock any page that should appear in search.',
+      priority: 'not-tested', category: 'Technical', count: robotsBlocked.length,
+    }));
+  }
+
   pageCheck({
     bucket: 'technical', category: 'Technical', weight: 6, name: 'Canonical tag present',
     test: (p) => (p.status >= 400 || p.status === 0 ? null : Boolean(p.canonical)),
@@ -200,9 +344,9 @@ export function buildAuditReport(crawl, opts = {}) {
   pageCheck({
     bucket: 'technical', category: 'Technical', weight: 5, name: 'No accidental noindex',
     failPriority: 'critical',
-    test: (p) => (p.status >= 400 || p.status === 0 ? null : !/noindex/i.test(p.robotsMeta || '')),
+    test: (p) => (p.status >= 400 || p.status === 0 ? null : !/noindex/i.test(`${p.robotsMeta || ''} ${p.xRobotsTag || ''}`)),
     failIssue: () => ({
-      explanation: 'This page has a "noindex" robots meta tag, so search engines are told to keep it out of the index.',
+      explanation: 'This page sends a "noindex" directive (robots meta tag or X-Robots-Tag header), so search engines are told to keep it out of the index.',
       why: 'A noindexed page cannot appear in Google results at all — a common accidental cause of lost traffic.',
       solution: 'Remove "noindex" from the robots meta tag (or the SEO plugin setting) if this page should be findable.',
     }),
@@ -241,7 +385,7 @@ export function buildAuditReport(crawl, opts = {}) {
     bucket: 'technical', category: 'Technical', weight: 8, name: 'XML sitemap found',
     passed: Boolean(sitemap.found),
     explanation: sitemap.found
-      ? `A sitemap was found at ${sitemap.url} listing ${sitemap.urlCount} URL(s).`
+      ? `A sitemap was found at ${sitemap.url} listing ${sitemap.urlCountIsPartial ? 'at least ' : ''}${sitemap.urlCount} URL(s)${sitemap.isIndex ? ` (sitemap index with ${sitemap.childCount} child sitemap(s)${sitemap.urlCountIsPartial ? ', first 5 counted' : ''})` : ''}${sitemap.validXml === false ? ' — but the file does not look like valid sitemap XML (no <urlset>/<sitemapindex> root)' : ''}.`
       : 'No XML sitemap was found in robots.txt or at /sitemap.xml.',
     why: 'A sitemap helps Google discover every important page quickly, especially new service and location pages.',
     solution: 'Generate an XML sitemap (most SEO plugins do this), submit it in Google Search Console, and reference it in robots.txt.',
@@ -260,6 +404,7 @@ export function buildAuditReport(crawl, opts = {}) {
   });
 
   // ---------------------------------------------------------------- Links
+  const linkStats = (crawl && crawl.linkCheckStats) || null;
   const brokenInternal = brokenLinks.filter((b) => b.type === 'internal');
   const brokenExternal = brokenLinks.filter((b) => b.type === 'external');
   siteCheck({
@@ -268,13 +413,34 @@ export function buildAuditReport(crawl, opts = {}) {
     failPriority: 'critical',
     earnedFraction: brokenInternal.length === 0 ? 1 : Math.max(0, 1 - brokenInternal.length / 10),
     explanation: brokenInternal.length === 0
-      ? 'No broken internal links were found among the links checked.'
+      ? `No broken internal links were found among the links checked${linkStats ? ` (${linkStats.internalChecked} additional internal link(s) status-checked beyond crawled pages)` : ''}.`
       : `${brokenInternal.length} internal link(s) point to pages that return errors (e.g. ${brokenInternal[0].url} → HTTP ${brokenInternal[0].status || 'no response'}).`,
     why: 'Broken internal links waste crawl budget, leak ranking power, and send visitors to dead ends.',
     solution: 'Update each broken link to a live page, restore the missing page, or add a 301 redirect to the closest relevant page.',
     count: Math.max(1, brokenInternal.length),
   });
 
+  const unverifiedLinks = (crawl && crawl.unverifiedLinks) || [];
+  if (unverifiedLinks.length > 0) {
+    issues.push(issue({
+      name: 'Some links could not be verified', url: unverifiedLinks[0].url,
+      explanation: `${unverifiedLinks.length} link(s) gave no response during checking (timeout/network), e.g. ${unverifiedLinks[0].url}. They are Not Tested — not counted as broken and not passed.`,
+      why: 'A timeout can mean a slow/blocking server rather than a dead link; counting it as broken would be a false critical.',
+      solution: 'Open the link manually or re-run the audit; fix only links that truly return 4xx/5xx.',
+      priority: 'not-tested', category: 'Links', count: unverifiedLinks.length,
+    }));
+  }
+  const internalUnchecked = linkStats ? Math.max(0, linkStats.internalTotal - linkStats.internalChecked) : 0;
+  const externalUnchecked = linkStats ? Math.max(0, linkStats.externalTotal - linkStats.externalChecked) : 0;
+  if (internalUnchecked > 0 || externalUnchecked > 0) {
+    issues.push(issue({
+      name: 'Some links were not checked', url: startUrl,
+      explanation: `${internalUnchecked} internal and ${externalUnchecked} external discovered link(s) were not status-checked (check caps/time budget), so broken links among them are Not Tested, not passed.`,
+      why: 'Claiming "no broken links" without checking every link would be a false pass.',
+      solution: 'Re-run with a smaller crawl limit, or check remaining links with the Broken Links tool.',
+      priority: 'not-tested', category: 'Links', count: internalUnchecked + externalUnchecked,
+    }));
+  }
   const externalChecked = pages.some((p) => p.links && p.links.externalCount > 0);
   if (externalChecked) {
     siteCheck({
@@ -282,7 +448,7 @@ export function buildAuditReport(crawl, opts = {}) {
       passed: brokenExternal.length === 0,
       earnedFraction: brokenExternal.length === 0 ? 1 : Math.max(0, 1 - brokenExternal.length / 10),
       explanation: brokenExternal.length === 0
-        ? 'External links checked during the crawl are all reachable.'
+        ? `External links checked during the crawl are all reachable${linkStats ? ` (${linkStats.externalChecked} checked)` : ''}.`
         : `${brokenExternal.length} external link(s) are broken (e.g. ${brokenExternal[0].url} → HTTP ${brokenExternal[0].status || 'no response'}).`,
       why: 'Dead outbound links look neglected and give visitors a poor experience.',
       solution: 'Replace or remove broken external links, or point them to the current live resource.',
@@ -324,6 +490,33 @@ export function buildAuditReport(crawl, opts = {}) {
         }));
       }
     }
+  }
+
+  const dupVariants = (crawl && crawl.duplicateUrlVariants) || [];
+  if (dupVariants.length > 0) {
+    issues.push(issue({
+      name: 'Duplicate URL variants found', url: dupVariants[0].variants[0],
+      explanation: `${dupVariants.length} page(s) are linked with multiple URL spellings that resolve to the same page (e.g. ${dupVariants[0].variants.join(' vs ')}). Variants differing only by www, http/https, trailing slash, index.html or tracking parameters were treated as one page.`,
+      why: 'Multiple URL versions split ranking signals and waste crawl budget; Google may index the wrong version.',
+      solution: 'Pick one canonical version (https + one host + one slash style), 301-redirect the others, and update internal links to the chosen version.',
+      priority: 'warning', category: 'Technical', count: dupVariants.length,
+    }));
+  }
+
+  // Pages with no outgoing internal links (dead ends)
+  if (pages.length > 1) {
+    pageCheck({
+      bucket: 'content', category: 'Links', weight: 4, name: 'Pages link to other internal pages',
+      test: (p) => (p.status >= 400 || p.status === 0 ? null : ((p.links && p.links.internalCount) || 0) > 0),
+      failIssue: () => ({
+        explanation: 'This page contains no internal links to other pages on the site.',
+        why: 'Dead-end pages trap visitors and pass no ranking power to service/location pages.',
+        solution: 'Add contextual internal links to related services, locations and the contact page.',
+      }),
+      passExplanation: 'Crawled pages link onward to other internal pages.',
+      passWhy: 'Internal links spread ranking power and guide visitors to convert.',
+      passSolution: 'Keep adding relevant internal links from new content.',
+    });
   }
 
   // --------------------------------------------------------------- On-Page
@@ -444,16 +637,16 @@ export function buildAuditReport(crawl, opts = {}) {
 
   pageCheck({
     bucket: 'onPage', category: 'On-Page', weight: 6, name: 'Open Graph tags present',
-    test: (p) => (p.status >= 400 || p.status === 0 ? null : Boolean(p.og && p.og.title && p.og.description && p.og.image)),
+    test: (p) => (p.status >= 400 || p.status === 0 ? null : Boolean(p.og && p.og.title && p.og.description && p.og.image && p.og.type)),
     failIssue: (p) => {
-      const missing = ['title', 'description', 'image'].filter((k) => !(p.og && p.og[k]));
+      const missing = ['title', 'description', 'image', 'type'].filter((k) => !(p.og && p.og[k]));
       return {
         explanation: `Missing Open Graph tag(s): ${missing.map((m) => `og:${m}`).join(', ')}.`,
         why: 'OG tags control how the page looks when shared on Facebook, WhatsApp and LinkedIn — without them shares look broken and get fewer clicks.',
         solution: 'Add og:title, og:description and a 1200×630 og:image (most SEO plugins can generate these from the title/description).',
       };
     },
-    passExplanation: 'Pages include og:title, og:description and og:image for social sharing.',
+    passExplanation: 'Pages include og:title, og:description, og:image and og:type for social sharing.',
     passWhy: 'Complete OG tags make shared links look professional.',
     passSolution: 'No action needed.',
   });
@@ -469,6 +662,68 @@ export function buildAuditReport(crawl, opts = {}) {
     why: 'Schema helps Google understand the business and can unlock rich results (stars, FAQs, opening hours) that win clicks.',
     solution: 'Add LocalBusiness schema on the homepage/contact page and Service/FAQ schema where relevant.',
   });
+
+  pageCheck({
+    bucket: 'onPage', category: 'On-Page', weight: 4, name: 'Heading hierarchy has no skipped levels',
+    test: (p) => (p.status >= 400 || p.status === 0 || !(p.headingLevels || []).length
+      ? null
+      : (p.skippedHeadingLevels || []).length === 0),
+    failIssue: (p) => ({
+      explanation: `Heading levels skip: ${(p.skippedHeadingLevels || []).join(', ')} (e.g. an H3 directly after an H1 with no H2 between).`,
+      why: 'A clean H1 > H2 > H3 hierarchy helps Google and screen readers understand the page structure; skipped levels signal sloppy templating.',
+      solution: 'Nest headings in order: one H1, H2 for main sections, H3 for sub-sections — do not jump levels for font size.',
+    }),
+    passExplanation: 'Heading levels nest in order without skips.',
+    passWhy: 'Clean hierarchy improves structure signals and accessibility.',
+    passSolution: 'No action needed.',
+  });
+
+  pageCheck({
+    bucket: 'onPage', category: 'On-Page', weight: 4, name: 'JSON-LD structured data is valid',
+    test: (p) => (p.status >= 400 || p.status === 0 ? null : (p.invalidJsonLdCount || 0) === 0),
+    failIssue: (p) => ({
+      explanation: `${p.invalidJsonLdCount} JSON-LD block(s) on this page contain invalid JSON and will be ignored by Google.`,
+      why: 'Broken schema earns no rich results and can hide your LocalBusiness details from Google.',
+      solution: 'Fix the JSON syntax (missing commas/quotes are common) and validate with Google Rich Results Test.',
+      count: p.invalidJsonLdCount,
+    }),
+    passExplanation: 'All JSON-LD blocks found parse as valid JSON.',
+    passWhy: 'Valid schema can unlock rich results and local signals.',
+    passSolution: 'Re-validate after template/plugin changes.',
+  });
+
+  // Duplicate body content (exact-hash signal, labelled as a signal)
+  const hashGroups = new Map();
+  for (const page of okPages) {
+    if (!page.bodyHash) continue;
+    if (!hashGroups.has(page.bodyHash)) hashGroups.set(page.bodyHash, []);
+    hashGroups.get(page.bodyHash).push(page);
+  }
+  const dupContent = [...hashGroups.values()].filter((ps) => ps.length > 1);
+  if (hashGroups.size > 1) {
+    buckets.content.possible += 6;
+    const dupCount = dupContent.reduce((sum, ps) => sum + ps.length, 0);
+    buckets.content.earned += 6 * Math.max(0, 1 - dupCount / Math.max(1, okPages.length));
+    if (dupContent.length === 0) {
+      issues.push(issue({
+        name: 'No duplicate page content detected', url: startUrl,
+        explanation: `Body-text hashes differ across ${hashGroups.size} crawled page(s) with enough text to compare (exact-match signal only).`,
+        why: 'Unique content lets each page rank for its own searches instead of competing with copies.',
+        solution: 'Keep service/location pages genuinely unique, not find-and-replace copies.',
+        priority: 'passed', category: 'Content', count: hashGroups.size,
+      }));
+    } else {
+      for (const ps of dupContent) {
+        issues.push(issue({
+          name: 'Duplicate content signal: identical page text', url: ps[0].url,
+          explanation: `${ps.length} pages have identical body text (exact hash match): ${ps.map((x) => x.url).join(', ')}. This is a duplicate-content signal, not proof of a penalty.`,
+          why: 'Identical pages compete with each other; Google usually indexes only one and ignores the rest.',
+          solution: 'Merge the duplicates into one page with 301 redirects, or rewrite each page with unique, location/service-specific content.',
+          priority: 'warning', category: 'Content', count: ps.length,
+        }));
+      }
+    }
+  }
 
   // Duplicate titles / meta descriptions / H1s across pages.
   function duplicateCheck({ bucket, category, weight, name, getValue, why, solution }) {
@@ -569,6 +824,37 @@ export function buildAuditReport(crawl, opts = {}) {
     solution: 'Add LocalBusiness JSON-LD (specific subtype like Plumber/Dentist if available) with name, address, phone, geo, opening hours and sameAs links.',
   });
 
+  if (anyLocalSchema) {
+    const mergedFields = { name: false, address: false, telephone: false, openingHours: false, geo: false };
+    for (const p of pages) {
+      const f = p.localBusinessFields || {};
+      for (const k of Object.keys(mergedFields)) if (f[k]) mergedFields[k] = true;
+    }
+    const missingFields = Object.entries(mergedFields).filter(([, v]) => !v).map(([k]) => k);
+    siteCheck({
+      bucket: 'local', category: 'Local', weight: 8, name: 'LocalBusiness schema is complete',
+      passed: missingFields.length === 0,
+      earnedFraction: (5 - missingFields.length) / 5,
+      explanation: missingFields.length === 0
+        ? 'LocalBusiness schema includes name, address, telephone, openingHours and geo.'
+        : `LocalBusiness schema is missing field(s): ${missingFields.join(', ')}.`,
+      why: 'Complete schema gives Google verified NAP, hours and coordinates for map-pack and knowledge-panel features.',
+      solution: 'Add the missing fields to the LocalBusiness JSON-LD, matching the Google Business Profile exactly.',
+    });
+  }
+
+  // Multiple different phone numbers = NAP inconsistency signal
+  const allPhones = [...new Set(pages.flatMap((p) => (p.phones || []).map((x) => x.replace(/\D/g, '').slice(-10))).filter((x) => x.length === 10))];
+  if (allPhones.length > 1) {
+    issues.push(issue({
+      name: 'Multiple phone numbers found (NAP inconsistency)', url: startUrl,
+      explanation: `${allPhones.length} different phone numbers appear across crawled pages. Multiple numbers can be legitimate (departments), but the main GBP number must be the consistent primary one.`,
+      why: 'Inconsistent phone numbers across pages/citations weaken local trust and can split call tracking.',
+      solution: 'Make the Google Business Profile number the primary number in header/footer everywhere; label department numbers clearly.',
+      priority: 'warning', category: 'Local', count: allPhones.length,
+    }));
+  }
+
   const anyAddress = pages.some((p) => p.hasAddressHint);
   siteCheck({
     bucket: 'local', category: 'Local', weight: 20, name: 'Business address visible on website',
@@ -638,16 +924,41 @@ export function buildAuditReport(crawl, opts = {}) {
     scores.technical * 0.3 + scores.onPage * 0.3 + scores.content * 0.2 + scores.local * 0.2,
   );
 
+  if (crawl && crawl.partial) {
+    issues.push(issue({
+      name: 'Crawl was partial — results cover crawled pages only', url: startUrl,
+      explanation: `The crawl stopped early (${(crawl.partialReasons || []).join('; ') || 'limit reached'}). ${pages.length} page(s) were crawled${crawl.queueRemaining ? `, ${crawl.queueRemaining} queued URL(s) were not` : ''}. Uncrawled pages are Not Tested, not passed.`,
+      why: 'Scores and issue counts only reflect pages actually checked; a partial crawl can miss problems deeper in the site.',
+      solution: 'Re-run with a higher page limit, or audit key sections separately.',
+      priority: 'not-tested', category: 'Technical',
+    }));
+  }
+
+  // Deterministic dedupe (same name+URL+priority once) and ordering so
+  // re-audits of an unchanged site produce identical issue lists.
+  const seenIssue = new Set();
+  const deduped = issues.filter((i) => {
+    const k = `${i.priority}|${i.name}|${i.url}`;
+    if (seenIssue.has(k)) return false;
+    seenIssue.add(k);
+    return true;
+  });
+  issues.length = 0;
+  issues.push(...deduped);
+
   const summary = {
     critical: issues.filter((i) => i.priority === 'critical').length,
     warning: issues.filter((i) => i.priority === 'warning').length,
     passed: issues.filter((i) => i.priority === 'passed').length,
+    notTested: issues.filter((i) => i.priority === 'not-tested').length,
     pagesCrawled: pages.length,
   };
 
-  // Critical first, then warnings, then passed.
-  const order = { critical: 0, warning: 1, passed: 2 };
-  issues.sort((a, b) => order[a.priority] - order[b.priority]);
+  const order = { critical: 0, warning: 1, 'not-tested': 2, passed: 3 };
+  issues.sort((a, b) => (order[a.priority] - order[b.priority])
+    || String(a.category).localeCompare(String(b.category))
+    || String(a.name).localeCompare(String(b.name))
+    || String(a.url).localeCompare(String(b.url)));
 
   return {
     scores,
@@ -660,6 +971,23 @@ export function buildAuditReport(crawl, opts = {}) {
     startUrl,
     finalUrl: (crawl && crawl.finalUrl) || startUrl,
     generatedAt: new Date().toISOString(),
+    scoreBreakdown: {
+      formula: SCORE_FORMULA,
+      weights: { technical: 0.3, onPage: 0.3, content: 0.2, local: 0.2 },
+      buckets: Object.fromEntries(Object.entries(buckets).map(([k, v]) => [k, {
+        earned: Math.round(v.earned * 10) / 10, possible: v.possible,
+      }])),
+    },
+    crawlMeta: {
+      partial: Boolean(crawl && crawl.partial),
+      partialReasons: (crawl && crawl.partialReasons) || [],
+      queueRemaining: (crawl && crawl.queueRemaining) || 0,
+      robotsBlocked: (crawl && crawl.robotsBlocked) || [],
+      duplicateUrlVariants: (crawl && crawl.duplicateUrlVariants) || [],
+      linkCheckStats: (crawl && crawl.linkCheckStats) || null,
+      httpsRedirect: (crawl && crawl.httpsRedirect) || { checked: false },
+      unverifiedLinks: (crawl && crawl.unverifiedLinks) || [],
+    },
   };
 }
 
@@ -676,7 +1004,7 @@ export function analyzeLocalSeo(business = {}, crawl = null) {
   const serviceArea = business.serviceArea || business.serviceAreas || '';
   const pages = crawl && Array.isArray(crawl.pages) ? crawl.pages : null;
   const hasCrawl = Boolean(pages && pages.length > 0);
-  const allText = hasCrawl ? normalizeText(pages.map((p) => p.textSample || '').join(' ')) : '';
+  const allText = hasCrawl ? normalizeText(pages.map((p) => p.textForSearch || p.textSample || '').join(' ')) : '';
   const titlesAndMeta = hasCrawl
     ? normalizeText(pages.map((p) => `${p.title || ''} ${p.metaDescription || ''}`).join(' '))
     : '';
@@ -788,7 +1116,7 @@ export function analyzeLocalSeo(business = {}, crawl = null) {
     const areaText = normalizeText(Array.isArray(serviceArea) ? serviceArea.join(' ') : serviceArea);
     const areaWords = areaText.split(' ').filter((w) => w.length > 2);
     const mentionsServing = /\b(areas? we serve|service area|serving|proudly serving|nearby areas)\b/.test(
-      pages.map((p) => p.textSample || '').join(' ').toLowerCase(),
+      pages.map((p) => p.textForSearch || p.textSample || '').join(' ').toLowerCase(),
     );
     const found = mentionsServing || (areaWords.length > 0 && areaWords.some((w) => allText.includes(w)));
     add('Service-area mention', found ? 'pass' : 'fail',
@@ -822,14 +1150,43 @@ export function analyzeLocalSeo(business = {}, crawl = null) {
       `Create a dedicated ${city} location page (e.g. /locations/${slug}/) and link it from the homepage, menu and footer.`);
   }
 
+  // LocalBusiness schema completeness (fields actually present in JSON-LD)
+  if (hasCrawl && pages.some((p) => p.hasLocalBusinessSchema)) {
+    const merged = { name: false, address: false, telephone: false, openingHours: false, geo: false };
+    for (const p of pages) {
+      const f = p.localBusinessFields || {};
+      for (const k of Object.keys(merged)) if (f[k]) merged[k] = true;
+    }
+    const missing = Object.entries(merged).filter(([, v]) => !v).map(([k]) => k);
+    add('LocalBusiness schema completeness', missing.length === 0 ? 'pass' : 'fail',
+      missing.length === 0
+        ? 'Schema includes name, address, telephone, openingHours and geo.'
+        : `Schema is missing field(s): ${missing.join(', ')}.`,
+      'Add the missing fields to LocalBusiness JSON-LD, matching GBP exactly.');
+  }
+
+  // Phone consistency across pages
+  if (hasCrawl) {
+    const phones = [...new Set(pages.flatMap((p) => (p.phones || []).map((x) => digitsOnly(x).slice(-10))).filter((x) => x.length === 10))];
+    if (phones.length > 1) {
+      add('Phone consistency across pages', 'fail',
+        `${phones.length} different phone numbers were found across crawled pages.`,
+        'Use the GBP number as the single primary number in header/footer; label any department numbers clearly.');
+    } else if (phones.length === 1) {
+      add('Phone consistency across pages', 'pass',
+        'One consistent phone number was found across crawled pages.',
+        'Keep the same number across website, GBP and citations.');
+    }
+  }
+
   // Manual checks that automation cannot verify from a crawl.
-  add('Google Business Profile claimed & complete', 'manual',
-    'GBP status cannot be verified from the website crawl.',
+  add('Google Business Profile claimed & complete (manual check)', 'manual',
+    'Manual check: live Google Business Profile data is not scraped, so GBP status cannot be verified from the website crawl.',
     'Claim/verify the GBP listing; complete categories, services, photos, hours, attributes and description.');
-  add('Reviews & ratings', 'manual',
+  add('Reviews & ratings (manual check)', 'manual',
     'Review count/rating cannot be verified from the website crawl.',
     'Ask every happy customer for a Google review and reply to all reviews; aim for steady weekly reviews.');
-  add('Citation / NAP consistency', 'manual',
+  add('Citation / NAP consistency (manual check)', 'manual',
     'Directory listings (Yelp, Bing, Apple Maps, industry sites) were not checked.',
     'Keep name, address and phone identical across major citations; fix duplicates and old addresses.');
 
@@ -843,7 +1200,7 @@ export function analyzeLocalSeo(business = {}, crawl = null) {
     explanation: c.detail,
     why: 'Local signals (NAP consistency, schema, location content) decide map-pack and "near me" visibility.',
     solution: c.recommendation,
-    priority: c.status === 'pass' ? 'passed' : c.status === 'fail' ? 'warning' : 'warning',
+    priority: c.status === 'pass' ? 'passed' : c.status === 'fail' ? 'warning' : 'not-tested',
     category: 'Local',
   }));
 

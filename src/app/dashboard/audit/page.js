@@ -238,7 +238,7 @@ export default function AuditPage() {
             <button type="submit" className="btn" disabled={running} style={{ marginTop: 18, padding: '12px 28px', fontSize: 15 }}>
               {running ? <><span className="spin" /> Crawling &amp; auditing…</> : 'Run audit'}
             </button>
-            {running && <Loading text={'Crawling up to ' + Math.min(50, Math.max(1, Number(limit) || 10)) + ' pages — larger sites take longer…'} />}
+            {running && <Loading variant="progress" text={'Crawling up to ' + Math.min(50, Math.max(1, Number(limit) || 10)) + ' pages — larger sites take longer…'} />}
           </form>
 
           {/* Results */}
@@ -259,6 +259,8 @@ export default function AuditPage() {
                       <span className="badge b-pass">{current.summary?.passed ?? 0} passed</span>
                       <span className="badge b-info">{current.summary?.pagesCrawled ?? pages.length} pages crawled</span>
                       <span className="badge b-gray">{brokenLinks.length} broken links</span>
+                      {(current.summary?.notTested ?? 0) > 0 && <span className="badge b-gray">{current.summary.notTested} not tested</span>}
+                      {current.crawlMeta?.partial && <span className="badge b-warn" title={(current.crawlMeta.partialReasons || []).join('; ')}>Partial crawl</span>}
                     </div>
                   </div>
                   <Link href="/dashboard/reports" className="btn-ghost" style={{ textDecoration: 'none' }}>Create PDF report</Link>
@@ -270,6 +272,20 @@ export default function AuditPage() {
                   <ScoreRing score={current.scores?.content} label="Content" />
                   <ScoreRing score={current.scores?.local} label="Local" />
                 </div>
+                {current.scoreBreakdown?.formula && (
+                  <details style={{ marginTop: 18, fontSize: 13, color: 'var(--muted)' }}>
+                    <summary style={{ cursor: 'pointer', fontWeight: 600 }}>How is this score calculated?</summary>
+                    <p style={{ marginTop: 8, lineHeight: 1.6 }}>{current.scoreBreakdown.formula}</p>
+                    {current.scoreBreakdown.buckets && (
+                      <p style={{ marginTop: 4 }}>
+                        Points earned/possible — Technical {current.scoreBreakdown.buckets.technical?.earned}/{current.scoreBreakdown.buckets.technical?.possible}
+                        {' · '}On-Page {current.scoreBreakdown.buckets.onPage?.earned}/{current.scoreBreakdown.buckets.onPage?.possible}
+                        {' · '}Content {current.scoreBreakdown.buckets.content?.earned}/{current.scoreBreakdown.buckets.content?.possible}
+                        {' · '}Local {current.scoreBreakdown.buckets.local?.earned}/{current.scoreBreakdown.buckets.local?.possible}
+                      </p>
+                    )}
+                  </details>
+                )}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: 14, marginTop: 22 }}>
                   {[['robots.txt', current.robots], ['XML sitemap', current.sitemap]].map(([label, v]) => {
                     const ok = statusOk(v);
@@ -376,7 +392,7 @@ export default function AuditPage() {
                         return (
                           <tr key={idx}>
                             <td style={{ wordBreak: 'break-all', color: '#b91c1c', maxWidth: 380 }}>{obj.url || obj.href || '—'}</td>
-                            <td style={{ wordBreak: 'break-all', maxWidth: 320 }}>{obj.from || obj.source || obj.page || '—'}</td>
+                            <td style={{ wordBreak: 'break-all', maxWidth: 320 }}>{obj.fromPage || obj.from || obj.source || obj.page || '—'}{obj.unverified ? ' (unverified: no response)' : ''}</td>
                             <td>{obj.status != null ? <span className="badge b-crit">{obj.status}</span> : '—'}</td>
                           </tr>
                         );

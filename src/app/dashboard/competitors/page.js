@@ -96,7 +96,7 @@ export default function CompetitorsPage() {
             {busy ? 'Analysing sites…' : 'Run comparison'}</button>
           <button className="btn-ghost" onClick={save} disabled={!data}>Save analysis</button>
         </div>
-        {busy && <Loading text="Fetching and comparing each website — this can take a little while…" />}
+        {busy && <Loading variant="progress" text="Fetching and comparing each website — this can take a little while…" />}
       </div>
 
       {!data && !busy && <Empty title="No comparison yet" hint="Enter your URL plus at least one competitor and run the comparison." />}

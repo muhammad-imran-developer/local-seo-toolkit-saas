@@ -184,7 +184,7 @@ export default function DashboardPage() {
             </button>
           </form>
         )}
-        {running && <Loading text="Crawling pages and checking SEO signals — this can take a little while…" />}
+        {running && <Loading variant="progress" text="Crawling pages and checking SEO signals — this can take a little while…" />}
         {quickResult && (
           <div className="fade" style={{ display: 'flex', gap: 24, alignItems: 'center', flexWrap: 'wrap', marginTop: 20, background: 'var(--soft)', border: '1px solid var(--border)', borderRadius: 14, padding: 18 }}>
             <ScoreRing score={quickResult.scores?.overall} label="Overall score" size={96} />
