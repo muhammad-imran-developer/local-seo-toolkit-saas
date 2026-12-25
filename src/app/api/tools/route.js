@@ -272,7 +272,7 @@ export async function POST(req) {
             page.robotsMeta ? `Robots meta: ${page.robotsMeta}` : 'No robots meta tag (indexable by default).',
             'Remove noindex if this page should rank.'),
           check('Open Graph complete', Boolean(page.og.title && page.og.description && page.og.image),
-            `og:title ${page.og.title ? '✓' : '✗'}, og:description ${page.og.description ? '✓' : '✗'}, og:image ${page.og.image ? '✓' : '✗'}`,
+            `og:title ${page.og.title ? 'present' : 'missing'}, og:description ${page.og.description ? 'present' : 'missing'}, og:image ${page.og.image ? 'present' : 'missing'}`,
             'Add og:title, og:description and a 1200×630 og:image.'),
         ];
         return Response.json({

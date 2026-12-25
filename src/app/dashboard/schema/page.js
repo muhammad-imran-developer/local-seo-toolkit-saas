@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Shell from '@/components/Shell';
+import { Check, X } from 'lucide-react';
 import { useAuth, toast, Empty, Loading } from '@/components/ui';
 import { list, add, remove, logActivity } from '@/lib/store';
 import { generateSchema, validateSchema, schemaToString } from '@/lib/schema';
@@ -88,7 +89,7 @@ export default function SchemaPage() {
   };
 
   const listBlock = (title, items, cls) => items && items.length > 0 && (
-    <div style={{ marginTop: 12 }}><h4 style={{ fontWeight: 800, fontSize: 14, marginBottom: 6 }}>{title}</h4>
+    <div style={{ marginTop: 12 }}><h4 style={{ fontWeight: 600, fontSize: 14, marginBottom: 6 }}>{title}</h4>
       <ul style={{ display: 'flex', flexDirection: 'column', gap: 6 }}>
         {items.map((x, i) => <li key={i}><span className={`badge ${cls}`}>{typeof x === 'object' ? JSON.stringify(x) : String(x)}</span></li>)}
       </ul></div>
@@ -123,11 +124,11 @@ export default function SchemaPage() {
           </div>
 
           <div className="card fade" style={{ padding: 22 }}>
-            <h3 style={{ fontWeight: 800, fontSize: 16, marginBottom: 10 }}>Generated JSON-LD</h3>
+            <h3 style={{ fontWeight: 600, fontSize: 16, marginBottom: 10 }}>Generated JSON-LD</h3>
             {!output
               ? <Empty title="Nothing generated yet" hint="Fill in the fields and click “Generate JSON-LD”." />
               : <>
-                  <pre style={{ background: '#07142e', color: '#dbeafe', padding: 16, borderRadius: 12, fontSize: 12.5, overflowX: 'auto', maxHeight: 460 }}>{output}</pre>
+                  <pre style={{ background: '#111827', color: '#dbeafe', padding: 16, borderRadius: 12, fontSize: 12.5, overflowX: 'auto', maxHeight: 460 }}>{output}</pre>
                   <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 14 }}>
                     <button className="btn" onClick={() => copyText(output, 'JSON-LD copied.')}>Copy JSON-LD</button>
                     <button className="btn-ghost" onClick={() => copyText(`<script type="application/ld+json">\n${output}\n</script>`, 'Script tag copied — paste it in your page head.')}>Copy with &lt;script&gt; tag</button>
@@ -141,15 +142,15 @@ export default function SchemaPage() {
 
       {tab === 'validate' && (
         <div className="card fade" style={{ padding: 22 }}>
-          <h3 style={{ fontWeight: 800, fontSize: 16, marginBottom: 6 }}>Validate existing schema</h3>
-          <p style={{ color: '#5b6f92', fontSize: 14, marginBottom: 12 }}>Paste JSON-LD (with or without the script tag) to check structure and recommended fields.</p>
+          <h3 style={{ fontWeight: 600, fontSize: 16, marginBottom: 6 }}>Validate existing schema</h3>
+          <p style={{ color: 'var(--muted)', fontSize: 14, marginBottom: 12 }}>Paste JSON-LD (with or without the script tag) to check structure and recommended fields.</p>
           <textarea className="inp" rows={12} value={paste} onChange={e => setPaste(e.target.value)}
             placeholder='{"@context":"https://schema.org","@type":"LocalBusiness","name":"…"}' style={{ fontFamily: 'monospace', fontSize: 13 }} />
           <button className="btn" style={{ marginTop: 14 }} onClick={validate}>Validate schema</button>
           {validation && (
             <div className="fade" style={{ marginTop: 18 }}>
               <span className={`badge ${validation.valid ? 'b-pass' : 'b-crit'}`} style={{ fontSize: 14, padding: '6px 14px' }}>
-                {validation.valid ? '✓ Valid schema' : '✗ Invalid schema'}
+                {validation.valid ? <><Check size={15} style={{display:'inline',verticalAlign:'-2px'}} /> Valid schema</> : <><X size={15} style={{display:'inline',verticalAlign:'-2px'}} /> Invalid schema</>}
               </span>
               {validation.type && <span className="badge b-info" style={{ marginLeft: 8 }}>Type: {validation.type}</span>}
               {listBlock('Errors', validation.errors, 'b-crit')}
@@ -162,7 +163,7 @@ export default function SchemaPage() {
         </div>
       )}
 
-      <h2 style={{ fontWeight: 800, fontSize: 17, margin: '26px 0 12px' }}>Saved schemas</h2>
+      <h2 style={{ fontWeight: 600, fontSize: 17, margin: '26px 0 12px' }}>Saved schemas</h2>
       {history.length === 0
         ? <Empty title="No saved schemas" hint="Generate a schema and click “Save schema” to keep it here." />
         : <div className="card" style={{ padding: 8, overflowX: 'auto' }}><table>

@@ -1,6 +1,7 @@
 'use client';
 import { useState } from 'react';
 import Shell from '@/components/Shell';
+import { Check } from 'lucide-react';
 import { useAuth, toast, Empty, Loading } from '@/components/ui';
 import { logActivity } from '@/lib/store';
 import * as content from '@/lib/content';
@@ -43,9 +44,9 @@ function Output({ data }) {
       {data.map((x, i) => {
         const text = itemText(x);
         const done = typeof x === 'object' && (x.done || x.checked || x.passed);
-        return <div key={i} style={{ display: 'flex', gap: 12, alignItems: 'flex-start', background: '#f4f7fc', border: '1px solid #e3eaf6', borderRadius: 12, padding: 14 }}>
+        return <div key={i} style={{ display: 'flex', gap: 12, alignItems: 'flex-start', background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 12, padding: 14 }}>
           <div style={{ flex: 1, fontSize: 14.5, whiteSpace: 'pre-wrap', wordBreak: 'break-word' }}>
-            {done ? '✓ ' : ''}{text}
+            {done ? <Check size={14} style={{display:'inline',verticalAlign:'-2px'}} /> : null}{text}
             {typeof x === 'object' && x.length != null && <span className="badge b-gray" style={{ marginLeft: 8 }}>{x.length} chars</span>}
             {typeof x === 'string' && <span className="badge b-gray" style={{ marginLeft: 8 }}>{x.length} chars</span>}
           </div>
@@ -66,15 +67,15 @@ function Output({ data }) {
       {scalars.length > 0 && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 12, marginBottom: 16 }}>
           {scalars.map(([k, v]) => (
-            <div key={k} style={{ background: '#f4f7fc', border: '1px solid #e3eaf6', borderRadius: 12, padding: 14 }}>
-              <div style={{ fontSize: 12, fontWeight: 700, color: '#5b6f92', textTransform: 'uppercase' }}>{pretty(k)}</div>
-              <div style={{ fontSize: 16, fontWeight: 800, color: '#07142e', marginTop: 4, wordBreak: 'break-word' }}>
+            <div key={k} style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 12, padding: 14 }}>
+              <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase' }}>{pretty(k)}</div>
+              <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--ink)', marginTop: 4, wordBreak: 'break-word' }}>
                 {typeof v === 'boolean' ? (v ? 'Yes' : 'No') : String(v)}</div>
             </div>))}
         </div>)}
       {complex.map(([k, v]) => (
         <div key={k} style={{ marginBottom: 16 }}>
-          <h4 style={{ fontWeight: 800, fontSize: 15, marginBottom: 8 }}>{pretty(k)}</h4>
+          <h4 style={{ fontWeight: 600, fontSize: 15, marginBottom: 8 }}>{pretty(k)}</h4>
           <Output data={v} />
         </div>))}
       <button className="btn-ghost" onClick={() => copyText(JSON.stringify(data, null, 2), 'Result JSON copied.')}>Copy result (JSON)</button>
@@ -160,12 +161,12 @@ export default function ContentToolsPage() {
         ))}
       </div>
       <div className="card fade" style={{ padding: 22, marginBottom: 18 }}>
-        <h2 style={{ fontWeight: 800, fontSize: 17, marginBottom: 14 }}>{active[1]}</h2>
+        <h2 style={{ fontWeight: 600, fontSize: 17, marginBottom: 14 }}>{active[1]}</h2>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 14 }}>{fieldsFor()}</div>
         <button className="btn" style={{ marginTop: 16 }} onClick={run}>Generate</button>
       </div>
       <div className="card fade" style={{ padding: 22 }}>
-        <h3 style={{ fontWeight: 800, fontSize: 16, marginBottom: 14 }}>Result</h3>
+        <h3 style={{ fontWeight: 600, fontSize: 16, marginBottom: 14 }}>Result</h3>
         <Output data={outputs[tab]} />
       </div>
     </Shell>

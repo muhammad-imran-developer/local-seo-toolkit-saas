@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { MapPin } from 'lucide-react';
 import { useRouter } from 'next/navigation';
 import { loginUser, ensureSeed, currentUser, getSettings, isSupabaseConfigured, ADMIN_EMAIL } from '@/lib/store';
 import { toast, ModeBadge } from '@/components/ui';
@@ -39,16 +40,16 @@ export default function LoginPage() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: 'linear-gradient(160deg,#07142e,#0a1f45 60%,#123a7d)', display: 'grid', placeItems: 'center', padding: 20 }}>
+    <div style={{ minHeight: '100vh', background: 'var(--bg)', display: 'grid', placeItems: 'center', padding: 20 }}>
       <div className="fade" style={{ width: '100%', maxWidth: 440 }}>
-        <Link href="/" style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#fff', textDecoration: 'none', justifyContent: 'center', marginBottom: 22 }}>
-          <span style={{ width: 40, height: 40, borderRadius: 11, background: '#2563eb', display: 'grid', placeItems: 'center', fontWeight: 900, fontSize: 19 }}>⌖</span>
-          <span style={{ fontWeight: 900, fontSize: 19 }}>{platform}</span>
+        <Link href="/" style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#2563eb', textDecoration: 'none', justifyContent: 'center', marginBottom: 22 }}>
+          <span style={{ width: 40, height: 40, borderRadius: 11, background: '#2563eb', display: 'grid', placeItems: 'center', color: '#fff' }}><MapPin size={20} /></span>
+          <span style={{ fontWeight: 700, fontSize: 19 }}>{platform}</span>
         </Link>
 
         <form onSubmit={submit} className="card" style={{ padding: 30 }}>
-          <h1 style={{ fontSize: 23, fontWeight: 900, color: '#07142e' }}>Log in</h1>
-          <p style={{ color: '#5b6f92', fontSize: 14, margin: '6px 0 18px' }}>Access your audits, clients and reports.</p>
+          <h1 style={{ fontSize: 23, fontWeight: 700, color: 'var(--ink)' }}>Log in</h1>
+          <p style={{ color: 'var(--muted)', fontSize: 14, margin: '6px 0 18px' }}>Access your audits, clients and reports.</p>
           <div style={{ marginBottom: 18 }}><ModeBadge /></div>
 
           {error && <div style={{ background: '#fee2e2', color: '#b91c1c', padding: '11px 14px', borderRadius: 10, fontSize: 14, fontWeight: 600, marginBottom: 16 }}>{error}</div>}
@@ -74,17 +75,17 @@ export default function LoginPage() {
             {busy ? <><span className="spin" /> Logging in…</> : 'Log in'}
           </button>
 
-          <p style={{ textAlign: 'center', fontSize: 14, color: '#5b6f92', marginTop: 18 }}>
+          <p style={{ textAlign: 'center', fontSize: 14, color: 'var(--muted)', marginTop: 18 }}>
             New here? <Link href="/register" style={{ color: '#2563eb', fontWeight: 700, textDecoration: 'none' }}>Create a free account</Link>
           </p>
         </form>
 
         {!isSupabaseConfigured && (
-          <div className="fade" style={{ background: 'rgba(254,243,199,.14)', border: '1px solid rgba(254,243,199,.45)', color: '#fde68a', borderRadius: 14, padding: '16px 18px', marginTop: 16, fontSize: 13.5, lineHeight: 1.7 }}>
-            <strong style={{ color: '#fff' }}>Local Mode — seeded admin account</strong><br />
+          <div className="fade" style={{ background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', borderRadius: 14, padding: '16px 18px', marginTop: 16, fontSize: 13.5, lineHeight: 1.7 }}>
+            <strong>Local Mode — seeded admin account</strong><br />
             Email: <code>{ADMIN_EMAIL}</code><br />
             Password: <code>Admin@12345</code><br />
-            <span style={{ color: '#bcd2f5' }}>Accounts &amp; data are stored in this browser only until Supabase is connected. Change the admin password after first login.</span>
+            <span style={{ color: 'var(--muted)' }}>Accounts &amp; data are stored in this browser only until Supabase is connected. Change the admin password after first login.</span>
             <div style={{ marginTop: 10 }}>
               <button type="button" className="btn-ghost" style={{ padding: '7px 14px', fontSize: 13 }}
                 onClick={() => { setEmail(ADMIN_EMAIL); setPassword('Admin@12345'); toast('Admin credentials filled — click Log in.'); }}>

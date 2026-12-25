@@ -2,20 +2,21 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import Shell from '@/components/Shell';
+import { Globe, MapPin, Building2, KeyRound, Swords, Braces, Wrench, PenLine, FolderKanban, FileText, CheckCircle2, Star, AlertTriangle, Clock } from 'lucide-react';
 import { useAuth, toast, ScoreRing, Empty, Loading, BarChart } from '@/components/ui';
 import { list, add, logActivity, getSettings, usageToday } from '@/lib/store';
 
 const TOOLS = [
-  { key: 'audit', icon: '◎', title: 'Website SEO Audit', href: '/dashboard/audit', desc: 'Crawl & score a website' },
-  { key: 'local-audit', icon: '⌖', title: 'Local SEO Audit', href: '/dashboard/local-audit', desc: 'NAP, schema & local signals' },
-  { key: 'gbp-audit', icon: '⬢', title: 'GBP Audit', href: '/dashboard/gbp-audit', desc: 'Google Business Profile check' },
-  { key: 'keywords', icon: '⚿', title: 'Keyword Research', href: '/dashboard/keywords', desc: 'Local keyword ideas' },
-  { key: 'competitors', icon: '⚔', title: 'Competitors', href: '/dashboard/competitors', desc: 'Compare local rivals' },
-  { key: 'schema', icon: '{}', title: 'Schema Tools', href: '/dashboard/schema', desc: 'JSON-LD generators' },
-  { key: 'tools', icon: '⚒', title: 'SEO Tools', href: '/dashboard/tools', desc: 'Everyday utilities' },
-  { key: 'content-tools', icon: '✎', title: 'Content Tools', href: '/dashboard/content-tools', desc: 'Posts & copy drafts' },
-  { key: 'projects', icon: '▦', title: 'Clients & Projects', href: '/dashboard/projects', desc: 'Organise your work' },
-  { key: 'reports', icon: '▤', title: 'PDF Reports', href: '/dashboard/reports', desc: 'Client-ready exports' },
+  { key: 'audit', Icon: Globe, title: 'Website SEO Audit', href: '/dashboard/audit', desc: 'Crawl & score a website' },
+  { key: 'local-audit', Icon: MapPin, title: 'Local SEO Audit', href: '/dashboard/local-audit', desc: 'NAP, schema & local signals' },
+  { key: 'gbp-audit', Icon: Building2, title: 'GBP Audit', href: '/dashboard/gbp-audit', desc: 'Google Business Profile check' },
+  { key: 'keywords', Icon: KeyRound, title: 'Keyword Research', href: '/dashboard/keywords', desc: 'Local keyword ideas' },
+  { key: 'competitors', Icon: Swords, title: 'Competitors', href: '/dashboard/competitors', desc: 'Compare local rivals' },
+  { key: 'schema', Icon: Braces, title: 'Schema Tools', href: '/dashboard/schema', desc: 'JSON-LD generators' },
+  { key: 'tools', Icon: Wrench, title: 'SEO Tools', href: '/dashboard/tools', desc: 'Everyday utilities' },
+  { key: 'content-tools', Icon: PenLine, title: 'Content Tools', href: '/dashboard/content-tools', desc: 'Posts & copy drafts' },
+  { key: 'projects', Icon: FolderKanban, title: 'Clients & Projects', href: '/dashboard/projects', desc: 'Organise your work' },
+  { key: 'reports', Icon: FileText, title: 'PDF Reports', href: '/dashboard/reports', desc: 'Client-ready exports' },
 ];
 
 function auditScore(a) {
@@ -133,19 +134,19 @@ export default function DashboardPage() {
   }
 
   const statCards = [
-    { label: 'Total projects', value: projects.length, href: '/dashboard/projects', icon: '▦' },
-    { label: 'Websites', value: websites.length, href: '/dashboard/projects', icon: '◎' },
-    { label: 'Completed audits', value: audits.length, href: '/dashboard/audit', icon: '✓' },
-    { label: 'Average SEO score', value: stats.avg == null ? '—' : stats.avg + '/100', href: '/dashboard/audit', icon: '★' },
-    { label: 'Critical issues (latest audits)', value: stats.critical, href: '/dashboard/audit', icon: '!', danger: stats.critical > 0 },
-    { label: 'Audits today', value: usedToday + ' / ' + usageLimit, href: '/dashboard/audit', icon: '◷' },
+    { label: 'Total projects', value: projects.length, href: '/dashboard/projects', Icon: FolderKanban },
+    { label: 'Websites', value: websites.length, href: '/dashboard/projects', Icon: Globe },
+    { label: 'Completed audits', value: audits.length, href: '/dashboard/audit', Icon: CheckCircle2 },
+    { label: 'Average SEO score', value: stats.avg == null ? '—' : stats.avg + '/100', href: '/dashboard/audit', Icon: Star },
+    { label: 'Critical issues (latest audits)', value: stats.critical, href: '/dashboard/audit', Icon: AlertTriangle, danger: stats.critical > 0 },
+    { label: 'Audits today', value: usedToday + ' / ' + usageLimit, href: '/dashboard/audit', Icon: Clock },
   ];
 
   return (
     <Shell user={user} title="Dashboard">
       <div className="fade" style={{ marginBottom: 20 }}>
-        <h2 style={{ fontSize: 22, fontWeight: 900, color: '#07142e' }}>Welcome back, {user.name}</h2>
-        <p style={{ color: '#5b6f92', fontSize: 14, marginTop: 4 }}>
+        <h2 style={{ fontSize: 22, fontWeight: 700, color: 'var(--ink)' }}>Welcome back, {user.name}</h2>
+        <p style={{ color: 'var(--muted)', fontSize: 14, marginTop: 4 }}>
           {user.role === 'admin' ? 'Platform overview across all accounts.' : 'Your local SEO workspace at a glance.'}
         </p>
       </div>
@@ -155,25 +156,25 @@ export default function DashboardPage() {
         {statCards.map((s) => (
           <Link key={s.label} href={s.href} className="card fade" style={{ padding: 18, textDecoration: 'none', color: 'inherit', display: 'block' }}>
             <div style={{ display: 'flex', justifyContent: 'space-between', alignItems: 'center' }}>
-              <span style={{ fontSize: 12, fontWeight: 700, color: '#5b6f92', textTransform: 'uppercase', letterSpacing: '.04em' }}>{s.label}</span>
-              <span style={{ width: 28, height: 28, borderRadius: 8, display: 'grid', placeItems: 'center', fontWeight: 900, fontSize: 13,
-                background: s.danger ? '#fee2e2' : '#eff6ff', color: s.danger ? '#b91c1c' : '#2563eb' }}>{s.icon}</span>
+              <span style={{ fontSize: 14, color: 'var(--muted)' }}>{s.label}</span>
+              <span style={{ width: 28, height: 28, borderRadius: 8, display: 'grid', placeItems: 'center', fontWeight: 700, fontSize: 13,
+                background: s.danger ? '#fee2e2' : 'var(--brand-soft)', color: s.danger ? '#b91c1c' : '#2563eb' }}><s.Icon size={15} /></span>
             </div>
-            <div style={{ fontSize: 28, fontWeight: 900, color: s.danger ? '#b91c1c' : '#07142e', marginTop: 8 }}>{s.value}</div>
+            <div style={{ fontSize: 24, fontWeight: 600, color: s.danger ? '#b91c1c' : 'var(--ink)', marginTop: 8 }}>{s.value}</div>
           </Link>
         ))}
       </div>
 
       {/* Quick audit */}
       <div className="card fade" style={{ padding: 24, marginBottom: 20 }}>
-        <h3 style={{ fontWeight: 900, fontSize: 17, color: '#07142e' }}>Quick Website Audit</h3>
-        <p style={{ color: '#5b6f92', fontSize: 13.5, margin: '5px 0 16px' }}>
+        <h3 style={{ fontWeight: 700, fontSize: 17, color: 'var(--ink)' }}>Quick Website Audit</h3>
+        <p style={{ color: 'var(--muted)', fontSize: 13.5, margin: '5px 0 16px' }}>
           Crawl up to 10 pages and get an instant SEO score. For a deeper crawl (up to 50 pages), client/project linking and issue tracking, use the{' '}
           <Link href="/dashboard/audit" style={{ color: '#2563eb', fontWeight: 700 }}>full Website SEO Audit</Link>.
         </p>
         {!auditEnabled ? (
           <p style={{ fontSize: 14 }}><span className="badge b-gray">Disabled</span>{' '}
-            <span style={{ color: '#5b6f92' }}>The Website SEO Audit tool is currently disabled by the administrator.</span></p>
+            <span style={{ color: 'var(--muted)' }}>The Website SEO Audit tool is currently disabled by the administrator.</span></p>
         ) : (
           <form onSubmit={runQuickAudit} style={{ display: 'flex', gap: 10, flexWrap: 'wrap' }}>
             <input className="inp" style={{ flex: '1 1 320px', width: 'auto' }} placeholder="https://example.com"
@@ -185,10 +186,10 @@ export default function DashboardPage() {
         )}
         {running && <Loading text="Crawling pages and checking SEO signals — this can take a little while…" />}
         {quickResult && (
-          <div className="fade" style={{ display: 'flex', gap: 24, alignItems: 'center', flexWrap: 'wrap', marginTop: 20, background: '#f7faff', border: '1px solid #e3eaf6', borderRadius: 14, padding: 18 }}>
+          <div className="fade" style={{ display: 'flex', gap: 24, alignItems: 'center', flexWrap: 'wrap', marginTop: 20, background: 'var(--soft)', border: '1px solid var(--border)', borderRadius: 14, padding: 18 }}>
             <ScoreRing score={quickResult.scores?.overall} label="Overall score" size={96} />
             <div style={{ flex: '1 1 260px' }}>
-              <div style={{ fontWeight: 800, color: '#07142e', wordBreak: 'break-all' }}>{quickResult.url}</div>
+              <div style={{ fontWeight: 600, color: 'var(--ink)', wordBreak: 'break-all' }}>{quickResult.url}</div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 10 }}>
                 <span className="badge b-crit">{quickResult.summary?.critical ?? 0} critical</span>
                 <span className="badge b-warn">{quickResult.summary?.warning ?? 0} warnings</span>
@@ -204,14 +205,14 @@ export default function DashboardPage() {
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(320px,1fr))', gap: 16, marginBottom: 20, alignItems: 'start' }}>
         {/* Score history */}
         <div className="card fade" style={{ padding: 22 }}>
-          <h3 style={{ fontWeight: 900, fontSize: 16, color: '#07142e', marginBottom: 6 }}>Recent audit scores</h3>
-          <p style={{ color: '#5b6f92', fontSize: 13, marginBottom: 8 }}>Last 10 audits, oldest to newest.</p>
+          <h3 style={{ fontWeight: 700, fontSize: 16, color: 'var(--ink)', marginBottom: 6 }}>Recent audit scores</h3>
+          <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 8 }}>Last 10 audits, oldest to newest.</p>
           <BarChart data={chartData} />
         </div>
 
         {/* Activity */}
         <div className="card fade" style={{ padding: 22 }}>
-          <h3 style={{ fontWeight: 900, fontSize: 16, color: '#07142e', marginBottom: 14 }}>Recent activity</h3>
+          <h3 style={{ fontWeight: 700, fontSize: 16, color: 'var(--ink)', marginBottom: 14 }}>Recent activity</h3>
           {activity.length === 0 ? (
             <Empty title="No activity yet" hint="Run an audit or create a project and it will show up here." />
           ) : (
@@ -220,8 +221,8 @@ export default function DashboardPage() {
                 <div key={a.id} style={{ display: 'flex', gap: 10, alignItems: 'flex-start' }}>
                   <span style={{ width: 8, height: 8, borderRadius: '50%', background: '#2563eb', marginTop: 6, flexShrink: 0 }} />
                   <div>
-                    <div style={{ fontSize: 14, color: '#0f1f3d' }}>{a.action}</div>
-                    <div style={{ fontSize: 12, color: '#94a3b8' }}>{fmtDate(a.createdAt)}</div>
+                    <div style={{ fontSize: 14, color: 'var(--ink)' }}>{a.action}</div>
+                    <div style={{ fontSize: 12, color: 'var(--faint)' }}>{fmtDate(a.createdAt)}</div>
                   </div>
                 </div>
               ))}
@@ -233,7 +234,7 @@ export default function DashboardPage() {
       {/* Recent audits */}
       <div className="card fade" style={{ padding: 22, marginBottom: 20, overflowX: 'auto' }}>
         <div style={{ display: 'flex', alignItems: 'center', gap: 12, flexWrap: 'wrap', marginBottom: 8 }}>
-          <h3 style={{ fontWeight: 900, fontSize: 16, color: '#07142e', flex: 1 }}>Recent audits</h3>
+          <h3 style={{ fontWeight: 700, fontSize: 16, color: 'var(--ink)', flex: 1 }}>Recent audits</h3>
           <Link href="/dashboard/audit" className="btn-ghost" style={{ textDecoration: 'none', padding: '8px 16px' }}>New website audit</Link>
         </div>
         {audits.length === 0 ? (
@@ -247,7 +248,7 @@ export default function DashboardPage() {
                 const score = auditScore(a);
                 return (
                   <tr key={a.id}>
-                    <td style={{ whiteSpace: 'nowrap', color: '#5b6f92' }}>{fmtDate(a.createdAt)}</td>
+                    <td style={{ whiteSpace: 'nowrap', color: 'var(--muted)' }}>{fmtDate(a.createdAt)}</td>
                     <td><span className="badge b-info">{a.type === 'local' ? 'Local' : a.type === 'gbp' ? 'GBP' : 'Website'}</span></td>
                     <td style={{ wordBreak: 'break-all', fontWeight: 600 }}>{auditLabel(a)}</td>
                     <td>{score == null ? '—' : <span className={'badge ' + (score >= 80 ? 'b-pass' : score >= 55 ? 'b-warn' : 'b-crit')}>{Math.round(score)}/100</span>}</td>
@@ -262,13 +263,13 @@ export default function DashboardPage() {
       </div>
 
       {/* Quick tools */}
-      <h3 style={{ fontWeight: 900, fontSize: 17, color: '#07142e', marginBottom: 14 }}>Quick tools</h3>
+      <h3 style={{ fontWeight: 700, fontSize: 17, color: 'var(--ink)', marginBottom: 14 }}>Quick tools</h3>
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(210px,1fr))', gap: 14 }}>
         {TOOLS.filter((t) => toolsEnabled[t.key] !== false).map((t) => (
           <Link key={t.key} href={t.href} className="card fade" style={{ padding: 18, textDecoration: 'none', color: 'inherit', display: 'block' }}>
-            <div style={{ width: 38, height: 38, borderRadius: 10, background: '#eff6ff', color: '#2563eb', display: 'grid', placeItems: 'center', fontWeight: 900 }}>{t.icon}</div>
-            <div style={{ fontWeight: 800, color: '#07142e', margin: '12px 0 3px' }}>{t.title}</div>
-            <div style={{ fontSize: 13, color: '#5b6f92' }}>{t.desc}</div>
+            <div style={{ width: 38, height: 38, borderRadius: 10, background: 'var(--brand-soft)', color: '#2563eb', display: 'grid', placeItems: 'center', }}><t.Icon size={18} /></div>
+            <div style={{ fontWeight: 600, color: 'var(--ink)', margin: '12px 0 3px' }}>{t.title}</div>
+            <div style={{ fontSize: 13, color: 'var(--muted)' }}>{t.desc}</div>
           </Link>
         ))}
       </div>

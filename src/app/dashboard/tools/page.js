@@ -24,7 +24,7 @@ function ResultView({ data, depth = 0 }) {
   if (data == null) return null;
   if (scalar(data)) return <p style={{ fontSize: 15, fontWeight: 600, wordBreak: 'break-word' }}>{cell(data)}</p>;
   if (Array.isArray(data)) {
-    if (!data.length) return <p style={{ color: '#5b6f92', fontSize: 14 }}>None found.</p>;
+    if (!data.length) return <p style={{ color: 'var(--muted)', fontSize: 14 }}>None found.</p>;
     if (data.every(scalar)) return (
       <ul style={{ display: 'flex', flexDirection: 'column', gap: 6, fontSize: 14 }}>
         {data.map((x, i) => <li key={i} style={{ wordBreak: 'break-all' }}>• {cell(x)}</li>)}
@@ -43,14 +43,14 @@ function ResultView({ data, depth = 0 }) {
     {scalars.length > 0 && (
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 12, marginBottom: complex.length ? 16 : 0 }}>
         {scalars.map(([k, v]) => (
-          <div key={k} style={{ background: '#f4f7fc', border: '1px solid #e3eaf6', borderRadius: 12, padding: 14 }}>
-            <div style={{ fontSize: 12, fontWeight: 700, color: '#5b6f92', textTransform: 'uppercase', letterSpacing: '.04em' }}>{pretty(k)}</div>
-            <div style={{ fontSize: 16, fontWeight: 800, color: '#07142e', marginTop: 4, wordBreak: 'break-word' }}>{cell(v)}</div>
+          <div key={k} style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 12, padding: 14 }}>
+            <div style={{ fontSize: 12, fontWeight: 700, color: 'var(--muted)', textTransform: 'uppercase', letterSpacing: '.04em' }}>{pretty(k)}</div>
+            <div style={{ fontSize: 16, fontWeight: 600, color: 'var(--ink)', marginTop: 4, wordBreak: 'break-word' }}>{cell(v)}</div>
           </div>))}
       </div>)}
     {complex.map(([k, v]) => (
       <div key={k} style={{ marginBottom: 16 }}>
-        <h4 style={{ fontWeight: 800, fontSize: 15, marginBottom: 8 }}>{pretty(k)}
+        <h4 style={{ fontWeight: 600, fontSize: 15, marginBottom: 8 }}>{pretty(k)}
           {Array.isArray(v) && <span className="badge b-gray" style={{ marginLeft: 8 }}>{v.length}</span>}</h4>
         {depth < 3 ? <ResultView data={v} depth={depth + 1} />
           : <pre style={{ fontSize: 12, overflowX: 'auto' }}>{JSON.stringify(v, null, 2)}</pre>}
@@ -164,7 +164,7 @@ export default function ToolsPage() {
         </div>
 
         <div className="card fade" style={{ padding: 22, marginBottom: 20 }}>
-          <h2 style={{ fontWeight: 800, fontSize: 17, marginBottom: 14 }}>{TOOLS.find(t => t[0] === tool)[1]}</h2>
+          <h2 style={{ fontWeight: 600, fontSize: 17, marginBottom: 14 }}>{TOOLS.find(t => t[0] === tool)[1]}</h2>
           {(kind === 'url' || kind === 'pagespeed' || kind === 'location') && (
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 14 }}>
               <div><label className="lbl">Website / page URL *</label>
@@ -186,7 +186,7 @@ export default function ToolsPage() {
               <div><label className="lbl">{tool === 'meta-title' ? 'Title text' : 'Meta description text'} (paste, or use a URL below)</label>
                 <textarea className="inp" rows={3} value={metaText} onChange={e => setMetaText(e.target.value)}
                   placeholder={tool === 'meta-title' ? 'Best Plumber in Austin | Same-Day Service' : 'Looking for a trusted plumber in Austin? …'} />
-                <div style={{ fontSize: 12.5, color: '#5b6f92', marginTop: 5 }}>
+                <div style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: 5 }}>
                   {metaText.length} characters · ideal {tool === 'meta-title' ? '30–60' : '120–160'}</div></div>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 14 }}>
                 <div><label className="lbl">…or fetch from URL</label>
@@ -242,10 +242,10 @@ export default function ToolsPage() {
                 {psScores.map(([k, v]) => <ScoreRing key={k} score={typeof v === 'number' ? v : v?.score} label={pretty(k)} />)}
               </div>)}
             <div className="card" style={{ padding: 22 }}>
-              {ps.metrics && <><h3 style={{ fontWeight: 800, fontSize: 16, marginBottom: 12 }}>Core metrics</h3>
+              {ps.metrics && <><h3 style={{ fontWeight: 600, fontSize: 16, marginBottom: 12 }}>Core metrics</h3>
                 <ResultView data={ps.metrics} /></>}
               {ps.opportunities && <div style={{ marginTop: 18 }}>
-                <h3 style={{ fontWeight: 800, fontSize: 16, marginBottom: 12 }}>Opportunities</h3>
+                <h3 style={{ fontWeight: 600, fontSize: 16, marginBottom: 12 }}>Opportunities</h3>
                 <ResultView data={ps.opportunities} /></div>}
               {!ps.metrics && !ps.opportunities && <ResultView data={ps} />}
               <details style={{ marginTop: 16 }}>
@@ -257,13 +257,13 @@ export default function ToolsPage() {
         )}
         {result?.faqs && (
           <div className="card fade" style={{ padding: 22 }}>
-            <h3 style={{ fontWeight: 800, fontSize: 16, marginBottom: 12 }}>Generated FAQs</h3>
+            <h3 style={{ fontWeight: 600, fontSize: 16, marginBottom: 12 }}>Generated FAQs</h3>
             <div style={{ display: 'flex', flexDirection: 'column', gap: 12 }}>
               {result.faqs.map((f, i) => {
                 const q = typeof f === 'object' ? f.question || f.q || '' : String(f);
                 const a = typeof f === 'object' ? f.answer || f.a || '' : '';
-                return <div key={i} style={{ background: '#f4f7fc', border: '1px solid #e3eaf6', borderRadius: 12, padding: 14 }}>
-                  <div style={{ fontWeight: 800 }}>{q}</div>
+                return <div key={i} style={{ background: 'var(--bg)', border: '1px solid var(--border)', borderRadius: 12, padding: 14 }}>
+                  <div style={{ fontWeight: 600 }}>{q}</div>
                   {a && <p style={{ fontSize: 14, marginTop: 5 }}>{a}</p>}
                   <button className="btn-ghost" style={{ padding: '5px 12px', marginTop: 8 }}
                     onClick={() => copy(a ? `${q}\n${a}` : q, 'FAQ copied.')}>Copy</button>
@@ -271,8 +271,8 @@ export default function ToolsPage() {
               })}
             </div>
             {result.schema && <>
-              <h3 style={{ fontWeight: 800, fontSize: 16, margin: '20px 0 10px' }}>FAQ schema (JSON-LD)</h3>
-              <pre style={{ background: '#07142e', color: '#dbeafe', padding: 16, borderRadius: 12, fontSize: 12.5, overflowX: 'auto' }}>{result.schema}</pre>
+              <h3 style={{ fontWeight: 600, fontSize: 16, margin: '20px 0 10px' }}>FAQ schema (JSON-LD)</h3>
+              <pre style={{ background: '#111827', color: '#dbeafe', padding: 16, borderRadius: 12, fontSize: 12.5, overflowX: 'auto' }}>{result.schema}</pre>
               <button className="btn" style={{ marginTop: 12 }}
                 onClick={() => copy(`<script type="application/ld+json">\n${result.schema}\n</script>`, 'FAQ schema copied.')}>
                 Copy FAQ schema</button>

@@ -78,8 +78,8 @@ export default function CompetitorsPage() {
   return (
     <Shell user={user} title="Competitor Analysis">
       <div className="card fade" style={{ padding: 22, marginBottom: 20 }}>
-        <h2 style={{ fontWeight: 800, fontSize: 17, marginBottom: 4 }}>Compare your site with up to 3 competitors</h2>
-        <p style={{ color: '#5b6f92', fontSize: 14, marginBottom: 16 }}>
+        <h2 style={{ fontWeight: 600, fontSize: 17, marginBottom: 4 }}>Compare your site with up to 3 competitors</h2>
+        <p style={{ color: 'var(--muted)', fontSize: 14, marginBottom: 16 }}>
           Each site is fetched and analysed live (titles, headings, content, schema, links and more).
         </p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(230px,1fr))', gap: 14 }}>
@@ -110,9 +110,9 @@ export default function CompetitorsPage() {
             </div>
           )}
           <div className="card" style={{ padding: 20, marginBottom: 16, overflowX: 'auto' }}>
-            <h3 style={{ fontWeight: 800, fontSize: 16, marginBottom: 10 }}>Side-by-side comparison</h3>
+            <h3 style={{ fontWeight: 600, fontSize: 16, marginBottom: 10 }}>Side-by-side comparison</h3>
             {rows.length === 0
-              ? <p style={{ color: '#5b6f92', fontSize: 14 }}>No comparable metrics were returned. See the raw result below.</p>
+              ? <p style={{ color: 'var(--muted)', fontSize: 14 }}>No comparable metrics were returned. See the raw result below.</p>
               : <table><thead><tr><th>Metric</th>{siteLabels.map((l, i) =>
                   <th key={i} style={{ textTransform: 'none', letterSpacing: 0 }}>
                     {i === 0 ? 'You' : `Competitor ${i}`}<br />
@@ -125,9 +125,9 @@ export default function CompetitorsPage() {
           </div>
 
           <div className="card" style={{ padding: 20, marginBottom: 16 }}>
-            <h3 style={{ fontWeight: 800, fontSize: 16, marginBottom: 8 }}>Missing topics / content gaps</h3>
+            <h3 style={{ fontWeight: 600, fontSize: 16, marginBottom: 8 }}>Missing topics / content gaps</h3>
             {missing.length === 0
-              ? <p style={{ color: '#5b6f92', fontSize: 14 }}>No missing topics were detected from the competitor pages analysed.</p>
+              ? <p style={{ color: 'var(--muted)', fontSize: 14 }}>No missing topics were detected from the competitor pages analysed.</p>
               : <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
                   {missing.map((t, i) => <span key={i} className="badge b-warn" style={{ fontSize: 13, padding: '5px 12px' }}>{t}</span>)}
                 </div>}
@@ -140,7 +140,7 @@ export default function CompetitorsPage() {
         </div>
       )}
 
-      <h2 style={{ fontWeight: 800, fontSize: 17, margin: '26px 0 12px' }}>Saved analyses</h2>
+      <h2 style={{ fontWeight: 600, fontSize: 17, margin: '26px 0 12px' }}>Saved analyses</h2>
       {history.length === 0
         ? <Empty title="No saved competitor analyses" hint="Run a comparison and click “Save analysis” to keep it here." />
         : <div className="card" style={{ padding: 8, overflowX: 'auto' }}><table>

@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
+import { MapPin } from 'lucide-react';
 import { requestPasswordReset, ensureSeed, getSettings, isSupabaseConfigured } from '@/lib/store';
 import { toast, ModeBadge } from '@/components/ui';
 
@@ -44,16 +45,16 @@ export default function ForgotPasswordPage() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: 'linear-gradient(160deg,#07142e,#0a1f45 60%,#123a7d)', display: 'grid', placeItems: 'center', padding: 20 }}>
+    <div style={{ minHeight: '100vh', background: 'var(--bg)', display: 'grid', placeItems: 'center', padding: 20 }}>
       <div className="fade" style={{ width: '100%', maxWidth: 440 }}>
-        <Link href="/" style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#fff', textDecoration: 'none', justifyContent: 'center', marginBottom: 22 }}>
-          <span style={{ width: 40, height: 40, borderRadius: 11, background: '#2563eb', display: 'grid', placeItems: 'center', fontWeight: 900, fontSize: 19 }}>⌖</span>
-          <span style={{ fontWeight: 900, fontSize: 19 }}>{platform}</span>
+        <Link href="/" style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#2563eb', textDecoration: 'none', justifyContent: 'center', marginBottom: 22 }}>
+          <span style={{ width: 40, height: 40, borderRadius: 11, background: '#2563eb', display: 'grid', placeItems: 'center', color: '#fff' }}><MapPin size={20} /></span>
+          <span style={{ fontWeight: 700, fontSize: 19 }}>{platform}</span>
         </Link>
 
         <form onSubmit={submit} className="card" style={{ padding: 30 }}>
-          <h1 style={{ fontSize: 23, fontWeight: 900, color: '#07142e' }}>Forgot password</h1>
-          <p style={{ color: '#5b6f92', fontSize: 14, margin: '6px 0 18px', lineHeight: 1.6 }}>
+          <h1 style={{ fontSize: 23, fontWeight: 700, color: 'var(--ink)' }}>Forgot password</h1>
+          <p style={{ color: 'var(--muted)', fontSize: 14, margin: '6px 0 18px', lineHeight: 1.6 }}>
             Enter your account email and we&apos;ll {isSupabaseConfigured ? 'email you a reset link.' : 'generate a reset link for this browser.'}
           </p>
           <div style={{ marginBottom: 18 }}><ModeBadge /></div>
@@ -62,8 +63,8 @@ export default function ForgotPasswordPage() {
           {message && <div style={{ background: '#dcfce7', color: '#166534', padding: '11px 14px', borderRadius: 10, fontSize: 14, fontWeight: 600, marginBottom: 16, lineHeight: 1.55 }}>{message}</div>}
 
           {localResetLink && (
-            <div style={{ background: '#eff6ff', border: '1px solid #bfdbfe', borderRadius: 12, padding: 16, marginBottom: 18 }}>
-              <div style={{ fontWeight: 800, color: '#07142e', fontSize: 14, marginBottom: 8 }}>Your local reset link</div>
+            <div style={{ background: 'var(--brand-soft)', border: '1px solid #bfdbfe', borderRadius: 12, padding: 16, marginBottom: 18 }}>
+              <div style={{ fontWeight: 600, color: 'var(--ink)', fontSize: 14, marginBottom: 8 }}>Your local reset link</div>
               <div style={{ fontSize: 12.5, color: '#1e40af', wordBreak: 'break-all', lineHeight: 1.6 }}>{localResetLink}</div>
               <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 14 }}>
                 <Link href={localResetLink} className="btn" style={{ textDecoration: 'none', padding: '9px 16px' }}>Reset password now →</Link>
@@ -80,7 +81,7 @@ export default function ForgotPasswordPage() {
             {busy ? <><span className="spin" /> Requesting…</> : (localResetLink ? 'Generate a new reset link' : 'Request reset link')}
           </button>
 
-          <p style={{ textAlign: 'center', fontSize: 14, color: '#5b6f92', marginTop: 18 }}>
+          <p style={{ textAlign: 'center', fontSize: 14, color: 'var(--muted)', marginTop: 18 }}>
             Remembered it? <Link href="/login" style={{ color: '#2563eb', fontWeight: 700, textDecoration: 'none' }}>Back to log in</Link>
           </p>
         </form>

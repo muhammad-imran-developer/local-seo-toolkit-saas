@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
+import { Inbox } from 'lucide-react';
 import { currentUser, ensureSeed, isSupabaseConfigured } from '@/lib/store';
 
 export function useAuth(requireAdmin = false) {
@@ -24,33 +25,33 @@ export function ToastHost() {
     setTimeout(() => setItems(p => p.filter(i => i.id !== id)), 4200);
   }; }, []);
   return <div style={{position:'fixed',bottom:20,right:20,zIndex:99,display:'flex',flexDirection:'column',gap:8}}>
-    {items.map(i => <div key={i.id} className="fade" style={{background:i.type==='error'?'#b91c1c':'#07142e',color:'#fff',padding:'12px 18px',borderRadius:12,fontSize:14,fontWeight:600,boxShadow:'0 10px 30px rgba(0,0,0,.25)',maxWidth:380}}>{i.msg}</div>)}
+    {items.map(i => <div key={i.id} className="fade" style={{background:i.type==='error'?'#b91c1c':'#111827',color:'#fff',padding:'12px 18px',borderRadius:12,fontSize:14,fontWeight:600,boxShadow:'0 10px 30px rgba(0,0,0,.25)',maxWidth:380}}>{i.msg}</div>)}
   </div>;
 }
 export function ScoreRing({ score, label, size = 110 }) {
   const s = score == null ? null : Math.max(0, Math.min(100, Math.round(score)));
-  const color = s == null ? '#94a3b8' : s >= 80 ? '#16a34a' : s >= 55 ? '#d97706' : '#dc2626';
+  const color = s == null ? 'var(--faint)' : s >= 80 ? '#16a34a' : s >= 55 ? '#d97706' : '#dc2626';
   const r = (size - 14) / 2, c = 2 * Math.PI * r;
   return <div style={{textAlign:'center'}}>
     <svg width={size} height={size}>
-      <circle cx={size/2} cy={size/2} r={r} stroke="#e3eaf6" strokeWidth="10" fill="none"/>
+      <circle cx={size/2} cy={size/2} r={r} stroke="var(--border)" strokeWidth="10" fill="none"/>
       {s != null && <circle cx={size/2} cy={size/2} r={r} stroke={color} strokeWidth="10" fill="none"
         strokeDasharray={c} strokeDashoffset={c - c * s / 100} strokeLinecap="round"
         transform={`rotate(-90 ${size/2} ${size/2})`}/>}
-      <text x="50%" y="52%" textAnchor="middle" fontSize={size/3.4} fontWeight="800" fill="#07142e">{s == null ? '—' : s}</text>
+      <text x="50%" y="52%" textAnchor="middle" fontSize={size/3.4} fontWeight="800" fill="var(--ink)">{s == null ? '—' : s}</text>
     </svg>
-    {label && <div style={{fontSize:13,fontWeight:700,color:'#33476b'}}>{label}</div>}
+    {label && <div style={{fontSize:13,fontWeight:700,color:'var(--ink2)'}}>{label}</div>}
   </div>;
 }
 export function Empty({ title, hint, action }) {
   return <div className="card fade" style={{padding:40,textAlign:'center'}}>
-    <div style={{fontSize:36}}>◎</div>
-    <h3 style={{fontWeight:800,fontSize:17,margin:'8px 0 4px'}}>{title}</h3>
-    <p style={{color:'#5b6f92',fontSize:14}}>{hint}</p>{action && <div style={{marginTop:16}}>{action}</div>}
+    <div style={{display:'grid',placeItems:'center',color:'var(--faint)'}}><Inbox size={36} /></div>
+    <h3 style={{fontWeight:600,fontSize:17,margin:'8px 0 4px'}}>{title}</h3>
+    <p style={{color:'var(--muted)',fontSize:14}}>{hint}</p>{action && <div style={{marginTop:16}}>{action}</div>}
   </div>;
 }
 export function Loading({ text = 'Loading…' }) {
-  return <div style={{display:'flex',gap:10,alignItems:'center',padding:30,color:'#33476b',fontWeight:600}}><span className="spin"/>{text}</div>;
+  return <div style={{display:'flex',gap:10,alignItems:'center',padding:30,color:'var(--ink2)',fontWeight:600}}><span className="spin"/>{text}</div>;
 }
 export function ModeBadge() {
   return isSupabaseConfigured
@@ -78,7 +79,7 @@ export function IssueList({ issues }) {
         </div>
         {i.url && <div style={{fontSize:13,color:'#2563eb',wordBreak:'break-all',marginTop:6}}>{i.url}</div>}
         {i.explanation && <p style={{fontSize:14,marginTop:8}}>{i.explanation}</p>}
-        {i.why && <p style={{fontSize:13.5,color:'#5b6f92',marginTop:4}}><b>Why it matters:</b> {i.why}</p>}
+        {i.why && <p style={{fontSize:13.5,color:'var(--muted)',marginTop:4}}><b>Why it matters:</b> {i.why}</p>}
         {i.solution && <p style={{fontSize:13.5,color:'#166534',marginTop:4}}><b>Fix:</b> {i.solution}</p>}
       </div>)}
     </div>
@@ -89,9 +90,9 @@ export function BarChart({ data, height = 160 }) {
   const max = 100;
   return <div style={{display:'flex',alignItems:'flex-end',gap:8,height,padding:'10px 4px 0'}}>
     {data.map((d,i) => <div key={i} style={{flex:1,textAlign:'center',minWidth:26}}>
-      <div style={{fontSize:11,fontWeight:800,color:'#0f2c5f'}}>{Math.round(d.value)}</div>
-      <div title={d.label} style={{height:Math.max(4,(height-44)*d.value/max),background:'linear-gradient(180deg,#3b82f6,#1d4ed8)',borderRadius:'6px 6px 0 0',margin:'4px auto 0',maxWidth:44}}/>
-      <div style={{fontSize:10,color:'#5b6f92',marginTop:5,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{d.label}</div>
+      <div style={{fontSize:11,fontWeight:600,color:'var(--ink)'}}>{Math.round(d.value)}</div>
+      <div title={d.label} style={{height:Math.max(4,(height-44)*d.value/max),background:'#2563eb',borderRadius:'6px 6px 0 0',margin:'4px auto 0',maxWidth:44}}/>
+      <div style={{fontSize:10,color:'var(--muted)',marginTop:5,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{d.label}</div>
     </div>)}
   </div>;
 }

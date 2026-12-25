@@ -169,8 +169,8 @@ export default function LocalAuditPage() {
       {enabled && (
         <>
           <form onSubmit={runAudit} className="card fade" style={{ padding: 24, marginBottom: 20 }}>
-            <h2 style={{ fontWeight: 900, fontSize: 18, color: '#07142e' }}>Audit a local business</h2>
-            <p style={{ color: '#5b6f92', fontSize: 13.5, margin: '5px 0 18px', lineHeight: 1.6 }}>
+            <h2 style={{ fontWeight: 700, fontSize: 18, color: 'var(--ink)' }}>Audit a local business</h2>
+            <p style={{ color: 'var(--muted)', fontSize: 13.5, margin: '5px 0 18px', lineHeight: 1.6 }}>
               We crawl the website and verify local signals we can actually check (NAP, schema, location pages).
               Anything that needs a human or a Google account is labelled <strong>Manual check</strong> or <strong>Not tested</strong> — never guessed.
               Audits used today: {usageToday(user.id)} / {usageLimit}.
@@ -239,8 +239,8 @@ export default function LocalAuditPage() {
                 <div style={{ display: 'flex', gap: 26, flexWrap: 'wrap', alignItems: 'center' }}>
                   <ScoreRing score={current.score ?? current.scores?.local} label="Local SEO score" size={124} />
                   <div style={{ flex: '1 1 300px' }}>
-                    <h2 style={{ fontWeight: 900, fontSize: 18, color: '#07142e' }}>{current.businessName || current.business?.name || current.url}</h2>
-                    <p style={{ color: '#5b6f92', fontSize: 13, marginTop: 4, wordBreak: 'break-all' }}>
+                    <h2 style={{ fontWeight: 700, fontSize: 18, color: 'var(--ink)' }}>{current.businessName || current.business?.name || current.url}</h2>
+                    <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 4, wordBreak: 'break-all' }}>
                       {current.url} · Audited {fmtDate(current.createdAt)}
                       {current.business?.city ? ' · ' + [current.business.city, current.business.state, current.business.country].filter(Boolean).join(', ') : ''}
                     </p>
@@ -266,7 +266,7 @@ export default function LocalAuditPage() {
               </div>
 
               <div className="card" style={{ padding: 24, marginBottom: 16, overflowX: 'auto' }}>
-                <h3 style={{ fontWeight: 900, fontSize: 16, color: '#07142e' }}>Local checks</h3>
+                <h3 style={{ fontWeight: 700, fontSize: 16, color: 'var(--ink)' }}>Local checks</h3>
                 <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', margin: '12px 0 16px' }}>
                   <span className="badge b-pass">Verified · Pass</span>
                   <span className="badge b-crit">Verified · Fail</span>
@@ -286,7 +286,7 @@ export default function LocalAuditPage() {
                           <tr key={idx}>
                             <td style={{ fontWeight: 700, minWidth: 180 }}>{c.name || c.title || 'Check'}</td>
                             <td style={{ whiteSpace: 'nowrap' }}><span className={'badge ' + badge.cls}>{badge.label}</span></td>
-                            <td style={{ color: '#33476b', minWidth: 220 }}>{c.detail || c.explanation || c.description || '—'}</td>
+                            <td style={{ color: 'var(--ink2)', minWidth: 220 }}>{c.detail || c.explanation || c.description || '—'}</td>
                             <td style={{ color: '#166534', minWidth: 220 }}>{c.recommendation || c.solution || c.fix || '—'}</td>
                           </tr>
                         );
@@ -298,7 +298,7 @@ export default function LocalAuditPage() {
 
               {(current.issues || []).length > 0 && (
                 <div className="card" style={{ padding: 24, marginBottom: 20 }}>
-                  <h3 style={{ fontWeight: 900, fontSize: 16, color: '#07142e', marginBottom: 16 }}>Issues &amp; fixes</h3>
+                  <h3 style={{ fontWeight: 700, fontSize: 16, color: 'var(--ink)', marginBottom: 16 }}>Issues &amp; fixes</h3>
                   <IssueList issues={current.issues} />
                 </div>
               )}
@@ -306,7 +306,7 @@ export default function LocalAuditPage() {
           )}
 
           <div className="card fade" style={{ padding: 24, overflowX: 'auto' }}>
-            <h3 style={{ fontWeight: 900, fontSize: 16, color: '#07142e', marginBottom: 8 }}>Local audit history</h3>
+            <h3 style={{ fontWeight: 700, fontSize: 16, color: 'var(--ink)', marginBottom: 8 }}>Local audit history</h3>
             {history.length === 0 ? (
               <Empty title="No local audits yet" hint="Run your first local audit above — the business profile is saved for reuse." />
             ) : (
@@ -316,8 +316,8 @@ export default function LocalAuditPage() {
                   {history.map((a) => {
                     const score = a.score ?? a.scores?.local;
                     return (
-                      <tr key={a.id} style={current?.id === a.id ? { background: '#eff6ff' } : undefined}>
-                        <td style={{ whiteSpace: 'nowrap', color: '#5b6f92' }}>{fmtDate(a.createdAt)}</td>
+                      <tr key={a.id} style={current?.id === a.id ? { background: 'var(--brand-soft)' } : undefined}>
+                        <td style={{ whiteSpace: 'nowrap', color: 'var(--muted)' }}>{fmtDate(a.createdAt)}</td>
                         <td style={{ fontWeight: 700 }}>{a.businessName || a.business?.name || '—'}</td>
                         <td>{a.business?.city || '—'}</td>
                         <td style={{ wordBreak: 'break-all', maxWidth: 280 }}>{a.url || '—'}</td>

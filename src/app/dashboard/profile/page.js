@@ -54,12 +54,12 @@ export default function ProfilePage() {
         <div className="card fade" style={{ padding: 22 }}>
           <div style={{ display: 'flex', gap: 14, alignItems: 'center', marginBottom: 18 }}>
             <div style={{ width: 56, height: 56, borderRadius: '50%', background: '#2563eb', color: '#fff',
-              display: 'grid', placeItems: 'center', fontSize: 24, fontWeight: 900 }}>
+              display: 'grid', placeItems: 'center', fontSize: 24, fontWeight: 700 }}>
               {(user.name || '?').trim().charAt(0).toUpperCase()}
             </div>
             <div>
-              <div style={{ fontWeight: 900, fontSize: 18, color: '#07142e' }}>{user.name}</div>
-              <div style={{ color: '#5b6f92', fontSize: 14 }}>{user.email}</div>
+              <div style={{ fontWeight: 700, fontSize: 18, color: 'var(--ink)' }}>{user.name}</div>
+              <div style={{ color: 'var(--muted)', fontSize: 14 }}>{user.email}</div>
               <span className="badge b-info" style={{ marginTop: 5 }}>{ROLE_LABEL[user.role] || user.role}</span>
               <span className={`badge ${user.status === 'suspended' ? 'b-crit' : 'b-pass'}`} style={{ marginLeft: 6 }}>
                 {user.status === 'suspended' ? 'Suspended' : 'Active'}</span>
@@ -70,14 +70,14 @@ export default function ProfilePage() {
             {F('company', 'Company', 'Agency / business name')}
             {F('phone', 'Phone', '+1 555 000 1234', 'tel')}
             <div><label className="lbl">Email (cannot be changed here)</label>
-              <input className="inp" value={user.email} disabled style={{ background: '#f4f7fc', color: '#5b6f92' }} /></div>
+              <input className="inp" value={user.email} disabled style={{ background: 'var(--bg)', color: 'var(--muted)' }} /></div>
           </div>
           <button className="btn" style={{ marginTop: 16 }} onClick={saveProfile}>Save profile</button>
         </div>
 
         <div style={{ display: 'grid', gap: 18 }}>
           <div className="card fade" style={{ padding: 22 }}>
-            <h2 style={{ fontWeight: 800, fontSize: 16, marginBottom: 14 }}>Change password</h2>
+            <h2 style={{ fontWeight: 600, fontSize: 16, marginBottom: 14 }}>Change password</h2>
             <div style={{ display: 'grid', gap: 12 }}>
               {P('current', 'Current password')}
               {P('next', 'New password (min. 8 characters)')}
@@ -88,7 +88,7 @@ export default function ProfilePage() {
           </div>
 
           <div className="card fade" style={{ padding: 22 }}>
-            <h2 style={{ fontWeight: 800, fontSize: 16, marginBottom: 12 }}>Account information</h2>
+            <h2 style={{ fontWeight: 600, fontSize: 16, marginBottom: 12 }}>Account information</h2>
             <table><tbody>
               <tr><td style={{ fontWeight: 700 }}>Role</td><td>{ROLE_LABEL[user.role] || user.role}</td></tr>
               <tr><td style={{ fontWeight: 700 }}>Email</td><td>{user.email}</td></tr>

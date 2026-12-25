@@ -152,14 +152,14 @@ export default function GbpAuditPage() {
 
       {enabled && (
         <>
-          <div className="fade" style={{ background: '#eff6ff', border: '1px solid #bfdbfe', color: '#1e40af', borderRadius: 14, padding: '14px 18px', fontSize: 13.5, lineHeight: 1.65, marginBottom: 20 }}>
+          <div className="fade" style={{ background: 'var(--brand-soft)', border: '1px solid #bfdbfe', color: '#1e40af', borderRadius: 14, padding: '14px 18px', fontSize: 13.5, lineHeight: 1.65, marginBottom: 20 }}>
             <strong>Manual data — no Google scraping.</strong> Copy the details from the Google Business Profile into this form
             and we score them against GBP best practice. The form is ready for a future GBP API connection, which would fill it automatically.
           </div>
 
           <form onSubmit={runAudit} className="card fade" style={{ padding: 24, marginBottom: 20 }}>
-            <h2 style={{ fontWeight: 900, fontSize: 18, color: '#07142e' }}>Google Business Profile details</h2>
-            <p style={{ color: '#5b6f92', fontSize: 13.5, margin: '5px 0 18px' }}>
+            <h2 style={{ fontWeight: 700, fontSize: 18, color: 'var(--ink)' }}>Google Business Profile details</h2>
+            <p style={{ color: 'var(--muted)', fontSize: 13.5, margin: '5px 0 18px' }}>
               Fill in what the profile currently shows. Leave a field blank if the profile doesn&apos;t have it — that&apos;s exactly what the audit checks.
               Audits used today: {usageToday(user.id)} / {usageLimit}.
             </p>
@@ -249,7 +249,7 @@ export default function GbpAuditPage() {
             <div style={{ marginTop: 14 }}>
               <label className="lbl" htmlFor="description">
                 Business description{' '}
-                <span style={{ color: descLen > 750 ? '#b91c1c' : '#94a3b8', fontWeight: 600 }}>
+                <span style={{ color: descLen > 750 ? '#b91c1c' : 'var(--faint)', fontWeight: 600 }}>
                   ({descLen}/750 characters{descLen > 750 ? ' — over Google\'s limit' : ''})
                 </span>
               </label>
@@ -268,8 +268,8 @@ export default function GbpAuditPage() {
                 <div style={{ display: 'flex', gap: 26, flexWrap: 'wrap', alignItems: 'center' }}>
                   <ScoreRing score={current.score ?? current.scores?.overall} label="GBP score" size={124} />
                   <div style={{ flex: '1 1 300px' }}>
-                    <h2 style={{ fontWeight: 900, fontSize: 18, color: '#07142e' }}>{current.businessName}</h2>
-                    <p style={{ color: '#5b6f92', fontSize: 13, marginTop: 4 }}>
+                    <h2 style={{ fontWeight: 700, fontSize: 18, color: 'var(--ink)' }}>{current.businessName}</h2>
+                    <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 4 }}>
                       {current.business?.primaryCategory ? current.business.primaryCategory + ' · ' : ''}
                       Audited {fmtDate(current.createdAt)} · Manual data
                     </p>
@@ -287,7 +287,7 @@ export default function GbpAuditPage() {
               </div>
 
               <div className="card" style={{ padding: 24, marginBottom: 20, overflowX: 'auto' }}>
-                <h3 style={{ fontWeight: 900, fontSize: 16, color: '#07142e', marginBottom: 8 }}>GBP checklist</h3>
+                <h3 style={{ fontWeight: 700, fontSize: 16, color: 'var(--ink)', marginBottom: 8 }}>GBP checklist</h3>
                 {checks.length === 0 ? (
                   <Empty title="No checklist details returned" hint="The scorer returned a score without individual checks." />
                 ) : (
@@ -300,7 +300,7 @@ export default function GbpAuditPage() {
                           <tr key={idx}>
                             <td style={{ fontWeight: 700, minWidth: 180 }}>{c.name || c.title || 'Check'}</td>
                             <td style={{ whiteSpace: 'nowrap' }}><span className={'badge ' + badge.cls}>{badge.label}</span></td>
-                            <td style={{ color: '#33476b', minWidth: 220 }}>{c.detail || c.explanation || c.description || '—'}</td>
+                            <td style={{ color: 'var(--ink2)', minWidth: 220 }}>{c.detail || c.explanation || c.description || '—'}</td>
                             <td style={{ color: '#166534', minWidth: 220 }}>{c.recommendation || c.solution || c.fix || '—'}</td>
                           </tr>
                         );
@@ -313,7 +313,7 @@ export default function GbpAuditPage() {
           )}
 
           <div className="card fade" style={{ padding: 24, overflowX: 'auto' }}>
-            <h3 style={{ fontWeight: 900, fontSize: 16, color: '#07142e', marginBottom: 8 }}>GBP audit history</h3>
+            <h3 style={{ fontWeight: 700, fontSize: 16, color: 'var(--ink)', marginBottom: 8 }}>GBP audit history</h3>
             {history.length === 0 ? (
               <Empty title="No GBP audits yet" hint="Score your first Google Business Profile above — results are saved here." />
             ) : (
@@ -323,8 +323,8 @@ export default function GbpAuditPage() {
                   {history.map((a) => {
                     const score = a.score ?? a.scores?.overall;
                     return (
-                      <tr key={a.id} style={current?.id === a.id ? { background: '#eff6ff' } : undefined}>
-                        <td style={{ whiteSpace: 'nowrap', color: '#5b6f92' }}>{fmtDate(a.createdAt)}</td>
+                      <tr key={a.id} style={current?.id === a.id ? { background: 'var(--brand-soft)' } : undefined}>
+                        <td style={{ whiteSpace: 'nowrap', color: 'var(--muted)' }}>{fmtDate(a.createdAt)}</td>
                         <td style={{ fontWeight: 700 }}>{a.businessName || '—'}</td>
                         <td>{a.business?.primaryCategory || '—'}</td>
                         <td>{score != null

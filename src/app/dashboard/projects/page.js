@@ -2,6 +2,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Shell from '@/components/Shell';
+import { Globe } from 'lucide-react';
 import { useAuth, toast, Empty, Loading } from '@/components/ui';
 import { list, add, update, remove, logActivity } from '@/lib/store';
 
@@ -100,7 +101,7 @@ export default function ProjectsPage() {
     <Shell user={user} title="Clients & Projects">
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(330px,1fr))', gap: 18, alignItems: 'start', marginBottom: 22 }}>
         <div className="card fade" style={{ padding: 22 }}>
-          <h2 style={{ fontWeight: 800, fontSize: 16, marginBottom: 14 }}>{editClient ? 'Edit client' : 'Add client'}</h2>
+          <h2 style={{ fontWeight: 600, fontSize: 16, marginBottom: 14 }}>{editClient ? 'Edit client' : 'Add client'}</h2>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             {input(clientForm, setClientForm, 'name', 'Name *', 'Contact name')}
             {input(clientForm, setClientForm, 'company', 'Company', 'Business name')}
@@ -116,11 +117,11 @@ export default function ProjectsPage() {
           <div style={{ marginTop: 18 }}>
             {clients.length === 0 ? <Empty title="No clients yet" hint="Add your first client above." />
               : clients.map(c => (
-                <div key={c.id} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '10px 0', borderTop: '1px solid #eef2fa' }}>
+                <div key={c.id} style={{ display: 'flex', gap: 10, alignItems: 'center', padding: '10px 0', borderTop: '1px solid var(--border-soft)' }}>
                   <div style={{ flex: 1 }}>
-                    <div style={{ fontWeight: 800 }}>{c.name}{c.company ? ` · ${c.company}` : ''}</div>
-                    <div style={{ fontSize: 13, color: '#5b6f92' }}>{[c.email, c.phone, c.city].filter(Boolean).join(' · ') || 'No contact details'}</div>
-                    {c.notes && <div style={{ fontSize: 13, color: '#5b6f92' }}>{c.notes}</div>}
+                    <div style={{ fontWeight: 600 }}>{c.name}{c.company ? ` · ${c.company}` : ''}</div>
+                    <div style={{ fontSize: 13, color: 'var(--muted)' }}>{[c.email, c.phone, c.city].filter(Boolean).join(' · ') || 'No contact details'}</div>
+                    {c.notes && <div style={{ fontSize: 13, color: 'var(--muted)' }}>{c.notes}</div>}
                   </div>
                   <button className="btn-ghost" style={{ padding: '6px 12px' }}
                     onClick={() => { setEditClient(c.id); setClientForm({ name: c.name || '', company: c.company || '', email: c.email || '', phone: c.phone || '', city: c.city || '', notes: c.notes || '' }); }}>Edit</button>
@@ -130,7 +131,7 @@ export default function ProjectsPage() {
         </div>
 
         <div className="card fade" style={{ padding: 22 }}>
-          <h2 style={{ fontWeight: 800, fontSize: 16, marginBottom: 14 }}>{editProject ? 'Edit project' : 'Add project'}</h2>
+          <h2 style={{ fontWeight: 600, fontSize: 16, marginBottom: 14 }}>{editProject ? 'Edit project' : 'Add project'}</h2>
           <div style={{ display: 'grid', gridTemplateColumns: '1fr 1fr', gap: 12 }}>
             {input(projectForm, setProjectForm, 'name', 'Project name *', 'e.g. Austin Plumbing SEO')}
             <div><label className="lbl">Client</label>
@@ -151,11 +152,11 @@ export default function ProjectsPage() {
           <div style={{ marginTop: 18 }}>
             {projects.length === 0 ? <Empty title="No projects yet" hint="Add a project to group websites and audits." />
               : projects.map(p => (
-                <div key={p.id} style={{ padding: '12px 0', borderTop: '1px solid #eef2fa' }}>
+                <div key={p.id} style={{ padding: '12px 0', borderTop: '1px solid var(--border-soft)' }}>
                   <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                     <div style={{ flex: 1 }}>
-                      <div style={{ fontWeight: 800 }}>{p.name} <span className={`badge ${p.status === 'Active' ? 'b-pass' : p.status === 'Paused' ? 'b-warn' : 'b-gray'}`}>{p.status}</span></div>
-                      <div style={{ fontSize: 13, color: '#5b6f92' }}>Client: {clientName(p.clientId)}{p.websiteUrl ? ` · ${p.websiteUrl}` : ''}</div>
+                      <div style={{ fontWeight: 600 }}>{p.name} <span className={`badge ${p.status === 'Active' ? 'b-pass' : p.status === 'Paused' ? 'b-warn' : 'b-gray'}`}>{p.status}</span></div>
+                      <div style={{ fontSize: 13, color: 'var(--muted)' }}>Client: {clientName(p.clientId)}{p.websiteUrl ? ` · ${p.websiteUrl}` : ''}</div>
                     </div>
                     <button className="btn-ghost" style={{ padding: '6px 12px' }}
                       onClick={() => { setEditProject(p.id); setProjectForm({ name: p.name || '', clientId: p.clientId || '', websiteUrl: p.websiteUrl || '', status: p.status || 'Active' }); }}>Edit</button>
@@ -163,14 +164,14 @@ export default function ProjectsPage() {
                   </div>
                   {websites.filter(w => w.projectId === p.id).map(w => (
                     <div key={w.id} style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 8, marginLeft: 14, fontSize: 14 }}>
-                      <span style={{ flex: 1, wordBreak: 'break-all' }}>🌐 {w.name && w.name !== w.url ? `${w.name} — ` : ''}<span style={{ color: '#2563eb' }}>{w.url}</span></span>
+                      <span style={{ flex: 1, wordBreak: 'break-all' }}><Globe size={15} style={{display:'inline',verticalAlign:'-2px',color:'#2563eb'}} /> {w.name && w.name !== w.url ? `${w.name} — ` : ''}<span style={{ color: '#2563eb' }}>{w.url}</span></span>
                       <button className="btn-danger" style={{ padding: '4px 10px' }}
                         onClick={() => { remove('websites', w.id); refresh(); toast('Website removed.'); }}>Remove</button>
                     </div>))}
                 </div>))}
           </div>
-          <div style={{ borderTop: '1px solid #e3eaf6', marginTop: 16, paddingTop: 16 }}>
-            <h3 style={{ fontWeight: 800, fontSize: 15, marginBottom: 10 }}>Add website to a project</h3>
+          <div style={{ borderTop: '1px solid var(--border)', marginTop: 16, paddingTop: 16 }}>
+            <h3 style={{ fontWeight: 600, fontSize: 15, marginBottom: 10 }}>Add website to a project</h3>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(160px,1fr))', gap: 12 }}>
               <div><label className="lbl">Project</label>
                 <select className="inp" value={siteProject || projects[0]?.id || ''} onChange={e => setSiteProject(e.target.value)}>
@@ -185,8 +186,8 @@ export default function ProjectsPage() {
         </div>
       </div>
 
-      <h2 style={{ fontWeight: 800, fontSize: 17, marginBottom: 6 }}>Audits by client / project</h2>
-      <p style={{ color: '#5b6f92', fontSize: 14, marginBottom: 14 }}>
+      <h2 style={{ fontWeight: 600, fontSize: 17, marginBottom: 6 }}>Audits by client / project</h2>
+      <p style={{ color: 'var(--muted)', fontSize: 14, marginBottom: 14 }}>
         Want to compare two audits side by side? Open the <Link href="/dashboard/audit" style={{ color: '#2563eb', fontWeight: 700 }}>Website SEO Audit</Link> page
         and use its audit history / compare view, or run a fresh audit there.
       </p>
@@ -195,7 +196,7 @@ export default function ProjectsPage() {
             action={<Link href="/dashboard/audit" className="btn">Run an audit</Link>} />
         : grouped.map(([label, rows]) => (
           <div key={label} className="card" style={{ padding: 18, marginBottom: 14, overflowX: 'auto' }}>
-            <h3 style={{ fontWeight: 800, fontSize: 15, marginBottom: 8 }}>{label} <span className="badge b-gray">{rows.length}</span></h3>
+            <h3 style={{ fontWeight: 600, fontSize: 15, marginBottom: 8 }}>{label} <span className="badge b-gray">{rows.length}</span></h3>
             <table><thead><tr><th>Website</th><th>Score</th><th>Issues</th><th>Date</th></tr></thead>
               <tbody>{rows.map(a => (
                 <tr key={a.id}><td style={{ fontWeight: 600, wordBreak: 'break-all' }}>{auditUrl(a)}</td>
@@ -205,7 +206,7 @@ export default function ProjectsPage() {
               </tbody></table>
           </div>))}
 
-      <h2 style={{ fontWeight: 800, fontSize: 17, margin: '26px 0 12px' }}>Issue tracker</h2>
+      <h2 style={{ fontWeight: 600, fontSize: 17, margin: '26px 0 12px' }}>Issue tracker</h2>
       <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 14 }}>
         {statusCounts.map(([s, n]) => <span key={s} className={`badge ${s === 'Fixed' ? 'b-pass' : s === 'In Progress' ? 'b-info' : 'b-warn'}`}>{s}: {n}</span>)}
       </div>

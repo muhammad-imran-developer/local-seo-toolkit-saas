@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Shell from '@/components/Shell';
+import { Check } from 'lucide-react';
 import { useAuth, toast, Empty, Loading, BarChart } from '@/components/ui';
 import { getDB, saveDB, getSettings, updateSettings, isSupabaseConfigured, TOOLS, logActivity } from '@/lib/store';
 
@@ -94,7 +95,7 @@ export default function AdminPage() {
 
       {tab === 'users' && (
         <div className="card fade" style={{ padding: 22 }}>
-          <h2 style={{ fontWeight: 800, fontSize: 16, marginBottom: 6 }}>Users ({db.users.length})</h2>
+          <h2 style={{ fontWeight: 600, fontSize: 16, marginBottom: 6 }}>Users ({db.users.length})</h2>
           {!isSupabaseConfigured && (
             <p style={{ background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 12, padding: 12, fontSize: 14, marginBottom: 14 }}>
               <strong>Local Mode:</strong> only accounts created in this browser exist here. Connect Supabase
@@ -111,8 +112,8 @@ export default function AdminPage() {
                       {editUser?.id === u.id
                         ? <input className="inp" style={{ maxWidth: 220 }} value={editUser.name}
                             onChange={e => setEditUser({ ...editUser, name: e.target.value })} />
-                        : <div style={{ fontWeight: 800 }}>{u.name}{u.id === user.id ? ' (you)' : ''}</div>}
-                      <div style={{ fontSize: 13, color: '#5b6f92' }}>{u.email}{u.company ? ` · ${u.company}` : ''}</div>
+                        : <div style={{ fontWeight: 600 }}>{u.name}{u.id === user.id ? ' (you)' : ''}</div>}
+                      <div style={{ fontSize: 13, color: 'var(--muted)' }}>{u.email}{u.company ? ` · ${u.company}` : ''}</div>
                     </td>
                     <td>{editUser?.id === u.id
                       ? <select className="inp" style={{ width: 170 }} value={editUser.role}
@@ -148,10 +149,10 @@ export default function AdminPage() {
       {tab === 'tools' && (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(330px,1fr))', gap: 18, alignItems: 'start' }}>
           <div className="card fade" style={{ padding: 22 }}>
-            <h2 style={{ fontWeight: 800, fontSize: 16, marginBottom: 14 }}>Tool availability</h2>
+            <h2 style={{ fontWeight: 600, fontSize: 16, marginBottom: 14 }}>Tool availability</h2>
             {TOOLS.map(t => {
               const on = settings.toolsEnabled?.[t] !== false;
-              return <div key={t} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderTop: '1px solid #eef2fa' }}>
+              return <div key={t} style={{ display: 'flex', alignItems: 'center', gap: 12, padding: '10px 0', borderTop: '1px solid var(--border-soft)' }}>
                 <div style={{ flex: 1, fontWeight: 700 }}>{toolLabel(t)}</div>
                 <span className={`badge ${on ? 'b-pass' : 'b-crit'}`}>{on ? 'Enabled' : 'Disabled'}</span>
                 <button className={on ? 'btn-danger' : 'btn'} style={{ padding: '6px 14px' }} onClick={() => toggleTool(t)}>
@@ -160,7 +161,7 @@ export default function AdminPage() {
             })}
           </div>
           <div className="card fade" style={{ padding: 22 }}>
-            <h2 style={{ fontWeight: 800, fontSize: 16, marginBottom: 14 }}>Usage limits</h2>
+            <h2 style={{ fontWeight: 600, fontSize: 16, marginBottom: 14 }}>Usage limits</h2>
             <div style={{ display: 'grid', gap: 12 }}>
               <div><label className="lbl">Max crawl limit (pages per audit)</label>
                 <input className="inp" type="number" min="1" value={limits.crawlLimit}
@@ -181,12 +182,12 @@ export default function AdminPage() {
               ['Websites', db.websites.length], ['Audits', db.audits.length], ['Reports', db.reports.length]]
               .map(([label, n]) => (
                 <div key={label} className="card" style={{ padding: 18, textAlign: 'center' }}>
-                  <div style={{ fontSize: 30, fontWeight: 900, color: '#07142e' }}>{n}</div>
-                  <div style={{ fontSize: 13, fontWeight: 700, color: '#5b6f92' }}>{label}</div>
+                  <div style={{ fontSize: 30, fontWeight: 700, color: 'var(--ink)' }}>{n}</div>
+                  <div style={{ fontSize: 13, fontWeight: 700, color: 'var(--muted)' }}>{label}</div>
                 </div>))}
           </div>
           <div className="card" style={{ padding: 22, marginBottom: 18, overflowX: 'auto' }}>
-            <h3 style={{ fontWeight: 800, fontSize: 16, marginBottom: 10 }}>All projects</h3>
+            <h3 style={{ fontWeight: 600, fontSize: 16, marginBottom: 10 }}>All projects</h3>
             {db.projects.length === 0 ? <Empty title="No projects yet" hint="Projects created by any user will appear here." />
               : <table><thead><tr><th>Project</th><th>Owner</th><th>Website</th><th>Status</th><th>Created</th></tr></thead>
                   <tbody>{db.projects.map(p => (
@@ -197,7 +198,7 @@ export default function AdminPage() {
                   </tbody></table>}
           </div>
           <div className="card" style={{ padding: 22, overflowX: 'auto' }}>
-            <h3 style={{ fontWeight: 800, fontSize: 16, marginBottom: 10 }}>Recent activity</h3>
+            <h3 style={{ fontWeight: 600, fontSize: 16, marginBottom: 10 }}>Recent activity</h3>
             {db.activity.length === 0 ? <Empty title="No activity yet" hint="Logins, audits and other actions will be logged here." />
               : <table><thead><tr><th>When</th><th>User</th><th>Action</th></tr></thead>
                   <tbody>{db.activity.slice(0, 50).map(a => (
@@ -210,7 +211,7 @@ export default function AdminPage() {
 
       {tab === 'platform' && (
         <div className="card fade" style={{ padding: 22, maxWidth: 860 }}>
-          <h2 style={{ fontWeight: 800, fontSize: 16, marginBottom: 14 }}>Platform settings</h2>
+          <h2 style={{ fontWeight: 600, fontSize: 16, marginBottom: 14 }}>Platform settings</h2>
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(240px,1fr))', gap: 14 }}>
             {P('platformName', 'Platform name *', 'Local SEO Toolkit')}
             {P('logoUrl', 'Logo URL', 'https://example.com/logo.png')}
@@ -219,7 +220,7 @@ export default function AdminPage() {
               <div style={{ display: 'flex', gap: 10, alignItems: 'center' }}>
                 <input type="color" value={platform.primaryColor || '#2563eb'}
                   onChange={e => setPlatform(p => ({ ...p, primaryColor: e.target.value }))}
-                  style={{ width: 52, height: 42, border: '1px solid #d5e0f2', borderRadius: 10, background: '#fff', cursor: 'pointer' }} />
+                  style={{ width: 52, height: 42, border: '1px solid var(--border-strong)', borderRadius: 10, background: 'var(--surface)', cursor: 'pointer' }} />
                 <input className="inp" value={platform.primaryColor || ''}
                   onChange={e => setPlatform(p => ({ ...p, primaryColor: e.target.value }))} />
               </div></div>
@@ -236,24 +237,24 @@ export default function AdminPage() {
         <div className="fade">
           <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(330px,1fr))', gap: 18, alignItems: 'start', marginBottom: 18 }}>
             <div className="card" style={{ padding: 22 }}>
-              <h3 style={{ fontWeight: 800, fontSize: 16, marginBottom: 12 }}>Database status</h3>
+              <h3 style={{ fontWeight: 600, fontSize: 16, marginBottom: 12 }}>Database status</h3>
               {isSupabaseConfigured
-                ? <span className="badge b-pass" style={{ fontSize: 14, padding: '6px 14px' }}>✓ Supabase connected (Cloud Mode)</span>
+                ? <span className="badge b-pass" style={{ fontSize: 14, padding: '6px 14px' }}><Check size={15} /> Supabase connected (Cloud Mode)</span>
                 : <span className="badge b-warn" style={{ fontSize: 14, padding: '6px 14px' }}>Local Mode — browser localStorage</span>}
               <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginTop: 16 }}>
                 {COLLECTIONS.map(c => <span key={c} className="badge b-gray">{c}: {(db[c] || []).length}</span>)}
               </div>
             </div>
             <div className="card" style={{ padding: 22 }}>
-              <h3 style={{ fontWeight: 800, fontSize: 16, marginBottom: 6 }}>Audits per day (last 7 days)</h3>
+              <h3 style={{ fontWeight: 600, fontSize: 16, marginBottom: 6 }}>Audits per day (last 7 days)</h3>
               <BarChart data={last7} />
-              <p style={{ fontSize: 13, color: '#5b6f92', marginTop: 8 }}>
+              <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 8 }}>
                 Total audits: {db.audits.length} · today: {last7[6].value} · daily limit per user: {settings.usageLimitPerDay}
               </p>
             </div>
           </div>
           <div className="card" style={{ padding: 22, overflowX: 'auto' }}>
-            <h3 style={{ fontWeight: 800, fontSize: 16, marginBottom: 10 }}>Failed audits &amp; system errors</h3>
+            <h3 style={{ fontWeight: 600, fontSize: 16, marginBottom: 10 }}>Failed audits &amp; system errors</h3>
             {failedAudits.length === 0 && db.errors.length === 0
               ? <Empty title="No failures recorded" hint="Failed audits and logged system errors will appear here." />
               : <table><thead><tr><th>When</th><th>Type</th><th>Detail</th></tr></thead>

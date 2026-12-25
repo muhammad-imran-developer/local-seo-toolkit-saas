@@ -1,6 +1,7 @@
 'use client';
 import { Suspense, useEffect, useState } from 'react';
 import Link from 'next/link';
+import { MapPin } from 'lucide-react';
 import { useRouter, useSearchParams } from 'next/navigation';
 import { resetPassword, getSettings, isSupabaseConfigured } from '@/lib/store';
 import { toast, ModeBadge, Loading } from '@/components/ui';
@@ -39,16 +40,16 @@ function ResetPasswordForm() {
   }
 
   return (
-    <div style={{ minHeight: '100vh', background: 'linear-gradient(160deg,#07142e,#0a1f45 60%,#123a7d)', display: 'grid', placeItems: 'center', padding: 20 }}>
+    <div style={{ minHeight: '100vh', background: 'var(--bg)', display: 'grid', placeItems: 'center', padding: 20 }}>
       <div className="fade" style={{ width: '100%', maxWidth: 440 }}>
-        <Link href="/" style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#fff', textDecoration: 'none', justifyContent: 'center', marginBottom: 22 }}>
-          <span style={{ width: 40, height: 40, borderRadius: 11, background: '#2563eb', display: 'grid', placeItems: 'center', fontWeight: 900, fontSize: 19 }}>⌖</span>
-          <span style={{ fontWeight: 900, fontSize: 19 }}>{platform}</span>
+        <Link href="/" style={{ display: 'flex', alignItems: 'center', gap: 10, color: '#2563eb', textDecoration: 'none', justifyContent: 'center', marginBottom: 22 }}>
+          <span style={{ width: 40, height: 40, borderRadius: 11, background: '#2563eb', display: 'grid', placeItems: 'center', color: '#fff' }}><MapPin size={20} /></span>
+          <span style={{ fontWeight: 700, fontSize: 19 }}>{platform}</span>
         </Link>
 
         <form onSubmit={submit} className="card" style={{ padding: 30 }}>
-          <h1 style={{ fontSize: 23, fontWeight: 900, color: '#07142e' }}>Set a new password</h1>
-          <p style={{ color: '#5b6f92', fontSize: 14, margin: '6px 0 18px' }}>Choose a new password for your account.</p>
+          <h1 style={{ fontSize: 23, fontWeight: 700, color: 'var(--ink)' }}>Set a new password</h1>
+          <p style={{ color: 'var(--muted)', fontSize: 14, margin: '6px 0 18px' }}>Choose a new password for your account.</p>
           <div style={{ marginBottom: 18 }}><ModeBadge /></div>
 
           {error && <div style={{ background: '#fee2e2', color: '#b91c1c', padding: '11px 14px', borderRadius: 10, fontSize: 14, fontWeight: 600, marginBottom: 16 }}>{error}</div>}
@@ -72,7 +73,7 @@ function ResetPasswordForm() {
           <input id="confirm" className="inp" type={showPw ? 'text' : 'password'} autoComplete="new-password"
             placeholder="Repeat new password" value={confirm} onChange={(e) => setConfirm(e.target.value)} required />
 
-          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13.5, color: '#33476b', marginTop: 12 }}>
+          <label style={{ display: 'flex', gap: 8, alignItems: 'center', fontSize: 13.5, color: 'var(--ink2)', marginTop: 12 }}>
             <input type="checkbox" checked={showPw} onChange={(e) => setShowPw(e.target.checked)} /> Show passwords
           </label>
 
@@ -80,7 +81,7 @@ function ResetPasswordForm() {
             {busy ? <><span className="spin" /> Updating password…</> : 'Reset password'}
           </button>
 
-          <p style={{ textAlign: 'center', fontSize: 14, color: '#5b6f92', marginTop: 18 }}>
+          <p style={{ textAlign: 'center', fontSize: 14, color: 'var(--muted)', marginTop: 18 }}>
             <Link href="/login" style={{ color: '#2563eb', fontWeight: 700, textDecoration: 'none' }}>Back to log in</Link>
             {' · '}
             <Link href="/forgot-password" style={{ color: '#2563eb', fontWeight: 700, textDecoration: 'none' }}>Request a new link</Link>

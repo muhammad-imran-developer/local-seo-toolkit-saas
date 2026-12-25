@@ -68,7 +68,7 @@ export default function ReportsPage() {
       ) : (
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(330px,1fr))', gap: 18, alignItems: 'start' }}>
           <div className="card fade" style={{ padding: 22 }}>
-            <h2 style={{ fontWeight: 800, fontSize: 16, marginBottom: 14 }}>1. Choose an audit</h2>
+            <h2 style={{ fontWeight: 600, fontSize: 16, marginBottom: 14 }}>1. Choose an audit</h2>
             <label className="lbl">Saved audit</label>
             <select className="inp" value={auditId} onChange={e => setAuditId(e.target.value)}>
               {audits.map(a => (
@@ -81,13 +81,13 @@ export default function ReportsPage() {
               <div style={{ display: 'flex', gap: 20, alignItems: 'center', marginTop: 18, flexWrap: 'wrap' }}>
                 <ScoreRing score={auditScore(audit)} label="Audit score" size={96} />
                 <div style={{ fontSize: 14 }}>
-                  <div style={{ fontWeight: 800, wordBreak: 'break-all' }}>{auditUrl(audit)}</div>
+                  <div style={{ fontWeight: 600, wordBreak: 'break-all' }}>{auditUrl(audit)}</div>
                   <div style={{ marginTop: 6, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
                     <span className="badge b-crit">{auditIssues(audit).filter(i => i.priority === 'critical').length} critical</span>
                     <span className="badge b-warn">{auditIssues(audit).filter(i => i.priority === 'warning').length} warnings</span>
                     <span className="badge b-pass">{auditIssues(audit).filter(i => i.priority === 'passed').length} passed</span>
                   </div>
-                  {audit.createdAt && <div style={{ color: '#5b6f92', marginTop: 6 }}>Audited {new Date(audit.createdAt).toLocaleString()}</div>}
+                  {audit.createdAt && <div style={{ color: 'var(--muted)', marginTop: 6 }}>Audited {new Date(audit.createdAt).toLocaleString()}</div>}
                 </div>
               </div>
             )}
@@ -104,7 +104,7 @@ export default function ReportsPage() {
           </div>
 
           <div className="card fade" style={{ padding: 22 }}>
-            <h2 style={{ fontWeight: 800, fontSize: 16, marginBottom: 14 }}>2. White-label branding</h2>
+            <h2 style={{ fontWeight: 600, fontSize: 16, marginBottom: 14 }}>2. White-label branding</h2>
             <div style={{ display: 'grid', gap: 12 }}>
               <div><label className="lbl">Report title</label>
                 <input className="inp" value={form.reportTitle} placeholder="Local SEO Audit Report"
@@ -127,21 +127,21 @@ export default function ReportsPage() {
             <button className="btn" style={{ marginTop: 18 }} onClick={generate} disabled={busy || !audit}>
               {busy ? <span className="spin" /> : null}{busy ? 'Building PDF…' : 'Generate & download PDF'}
             </button>
-            <p style={{ fontSize: 13, color: '#5b6f92', marginTop: 10 }}>
+            <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 10 }}>
               Branding defaults can be saved in <Link href="/dashboard/settings" style={{ color: '#2563eb', fontWeight: 700 }}>Settings</Link> so they pre-fill here.
             </p>
           </div>
         </div>
       )}
 
-      <h2 style={{ fontWeight: 800, fontSize: 17, margin: '26px 0 12px' }}>Generated reports</h2>
+      <h2 style={{ fontWeight: 600, fontSize: 17, margin: '26px 0 12px' }}>Generated reports</h2>
       {history.length === 0
         ? <Empty title="No reports generated yet" hint="Generated PDF reports will be listed here." />
         : <div className="card" style={{ padding: 8, overflowX: 'auto' }}><table>
             <thead><tr><th>Report</th><th>Website</th><th>Client</th><th>Score</th><th>Generated</th><th></th></tr></thead>
             <tbody>{history.map(r => (
               <tr key={r.id}>
-                <td style={{ fontWeight: 700 }}>{r.reportTitle || 'SEO Report'}{r.companyName ? <div style={{ fontSize: 12.5, color: '#5b6f92', fontWeight: 500 }}>{r.companyName}</div> : null}</td>
+                <td style={{ fontWeight: 700 }}>{r.reportTitle || 'SEO Report'}{r.companyName ? <div style={{ fontSize: 12.5, color: 'var(--muted)', fontWeight: 500 }}>{r.companyName}</div> : null}</td>
                 <td style={{ wordBreak: 'break-all' }}>{r.websiteUrl || '—'}</td>
                 <td>{r.clientName || '—'}</td>
                 <td>{r.score != null ? Math.round(r.score) : '—'}</td>

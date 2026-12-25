@@ -200,8 +200,8 @@ export default function AuditPage() {
         <>
           {/* Run form */}
           <form onSubmit={runAudit} className="card fade" style={{ padding: 24, marginBottom: 20 }}>
-            <h2 style={{ fontWeight: 900, fontSize: 18, color: '#07142e' }}>Audit a website</h2>
-            <p style={{ color: '#5b6f92', fontSize: 13.5, margin: '5px 0 18px' }}>
+            <h2 style={{ fontWeight: 700, fontSize: 18, color: 'var(--ink)' }}>Audit a website</h2>
+            <p style={{ color: 'var(--muted)', fontSize: 13.5, margin: '5px 0 18px' }}>
               Crawls real pages and scores technical, on-page, content and local SEO. Audits used today: {usageToday(user.id)} / {usageLimit}.
             </p>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: 14 }}>
@@ -231,7 +231,7 @@ export default function AuditPage() {
               </div>
             </div>
             {clients.length === 0 && projects.length === 0 && (
-              <p style={{ fontSize: 13, color: '#5b6f92', marginTop: 12 }}>
+              <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 12 }}>
                 Tip: add clients and projects in <Link href="/dashboard/projects" style={{ color: '#2563eb', fontWeight: 700 }}>Clients &amp; Projects</Link> to attach audits to them.
               </p>
             )}
@@ -247,8 +247,8 @@ export default function AuditPage() {
               <div className="card" style={{ padding: 24, marginBottom: 16 }}>
                 <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-start' }}>
                   <div style={{ flex: '1 1 300px' }}>
-                    <h2 style={{ fontWeight: 900, fontSize: 18, color: '#07142e', wordBreak: 'break-all' }}>{current.url}</h2>
-                    <p style={{ color: '#5b6f92', fontSize: 13, marginTop: 4 }}>
+                    <h2 style={{ fontWeight: 700, fontSize: 18, color: 'var(--ink)', wordBreak: 'break-all' }}>{current.url}</h2>
+                    <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 4 }}>
                       Audited {fmtDate(current.createdAt)}
                       {current.clientId && clientName(current.clientId) ? ' · Client: ' + clientName(current.clientId) : ''}
                       {current.projectId && projectName(current.projectId) ? ' · Project: ' + projectName(current.projectId) : ''}
@@ -274,14 +274,14 @@ export default function AuditPage() {
                   {[['robots.txt', current.robots], ['XML sitemap', current.sitemap]].map(([label, v]) => {
                     const ok = statusOk(v);
                     return (
-                      <div key={label} style={{ background: '#f7faff', border: '1px solid #e3eaf6', borderRadius: 12, padding: 16 }}>
+                      <div key={label} style={{ background: 'var(--soft)', border: '1px solid var(--border)', borderRadius: 12, padding: 16 }}>
                         <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
-                          <strong style={{ color: '#07142e' }}>{label}</strong>
+                          <strong style={{ color: 'var(--ink)' }}>{label}</strong>
                           <span className={'badge ' + (ok === true ? 'b-pass' : ok === false ? 'b-crit' : 'b-gray')}>
                             {ok === true ? 'OK' : ok === false ? 'Problem' : 'Not checked'}
                           </span>
                         </div>
-                        <div style={{ fontSize: 13, color: '#5b6f92', marginTop: 8, wordBreak: 'break-all', lineHeight: 1.6 }}>{statusText(v)}</div>
+                        <div style={{ fontSize: 13, color: 'var(--muted)', marginTop: 8, wordBreak: 'break-all', lineHeight: 1.6 }}>{statusText(v)}</div>
                       </div>
                     );
                   })}
@@ -291,8 +291,8 @@ export default function AuditPage() {
               {/* Issue tracking */}
               {trackable.length > 0 && (
                 <div className="card" style={{ padding: 24, marginBottom: 16 }}>
-                  <h3 style={{ fontWeight: 900, fontSize: 16, color: '#07142e' }}>Fix tracking</h3>
-                  <p style={{ color: '#5b6f92', fontSize: 13.5, margin: '5px 0 14px' }}>
+                  <h3 style={{ fontWeight: 700, fontSize: 16, color: 'var(--ink)' }}>Fix tracking</h3>
+                  <p style={{ color: 'var(--muted)', fontSize: 13.5, margin: '5px 0 14px' }}>
                     Mark each critical/warning issue as you work on it — status is saved on this audit.
                   </p>
                   <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
@@ -305,10 +305,10 @@ export default function AuditPage() {
                     {trackable.map((issue, idx) => {
                       const status = (current.issueStatus || {})[issueKey(issue)] || 'Pending';
                       return (
-                        <div key={idx} style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', border: '1px solid #eef2fa', borderRadius: 12, padding: '12px 14px' }}>
+                        <div key={idx} style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', border: '1px solid var(--border-soft)', borderRadius: 12, padding: '12px 14px' }}>
                           <span className={'badge ' + (issue.priority === 'critical' ? 'b-crit' : 'b-warn')}>{issue.priority.toUpperCase()}</span>
                           <div style={{ flex: '1 1 260px' }}>
-                            <div style={{ fontWeight: 700, fontSize: 14, color: '#0f1f3d' }}>{issue.name}</div>
+                            <div style={{ fontWeight: 700, fontSize: 14, color: 'var(--ink)' }}>{issue.name}</div>
                             {issue.url && <div style={{ fontSize: 12.5, color: '#2563eb', wordBreak: 'break-all' }}>{issue.url}</div>}
                           </div>
                           <select className="inp" style={{ width: 'auto', minWidth: 150 }} value={status}
@@ -324,13 +324,13 @@ export default function AuditPage() {
 
               {/* Issues */}
               <div className="card" style={{ padding: 24, marginBottom: 16 }}>
-                <h3 style={{ fontWeight: 900, fontSize: 16, color: '#07142e', marginBottom: 16 }}>Issues &amp; checks</h3>
+                <h3 style={{ fontWeight: 700, fontSize: 16, color: 'var(--ink)', marginBottom: 16 }}>Issues &amp; checks</h3>
                 <IssueList issues={current.issues || []} />
               </div>
 
               {/* Pages */}
               <div className="card" style={{ padding: 24, marginBottom: 16, overflowX: 'auto' }}>
-                <h3 style={{ fontWeight: 900, fontSize: 16, color: '#07142e', marginBottom: 8 }}>Crawled pages ({pages.length})</h3>
+                <h3 style={{ fontWeight: 700, fontSize: 16, color: 'var(--ink)', marginBottom: 8 }}>Crawled pages ({pages.length})</h3>
                 {pages.length === 0 ? (
                   <Empty title="No page data stored" hint="This audit has no stored page list." />
                 ) : (
@@ -363,10 +363,10 @@ export default function AuditPage() {
 
               {/* Broken links */}
               <div className="card" style={{ padding: 24, marginBottom: 20, overflowX: 'auto' }}>
-                <h3 style={{ fontWeight: 900, fontSize: 16, color: '#07142e', marginBottom: 8 }}>Broken links ({brokenLinks.length})</h3>
+                <h3 style={{ fontWeight: 700, fontSize: 16, color: 'var(--ink)', marginBottom: 8 }}>Broken links ({brokenLinks.length})</h3>
                 {brokenLinks.length === 0 ? (
                   <p style={{ fontSize: 14 }}><span className="badge b-pass">None found</span>{' '}
-                    <span style={{ color: '#5b6f92' }}>No broken links were detected on the crawled pages.</span></p>
+                    <span style={{ color: 'var(--muted)' }}>No broken links were detected on the crawled pages.</span></p>
                 ) : (
                   <table>
                     <thead><tr><th>Broken URL</th><th>Found on</th><th>Status</th></tr></thead>
@@ -391,8 +391,8 @@ export default function AuditPage() {
           {/* Compare */}
           {history.length >= 2 && (
             <div className="card fade" style={{ padding: 24, marginBottom: 16 }}>
-              <h3 style={{ fontWeight: 900, fontSize: 16, color: '#07142e' }}>Compare two audits</h3>
-              <p style={{ color: '#5b6f92', fontSize: 13.5, margin: '5px 0 16px' }}>Pick an older audit (A) and a newer one (B) to see score and issue changes.</p>
+              <h3 style={{ fontWeight: 700, fontSize: 16, color: 'var(--ink)' }}>Compare two audits</h3>
+              <p style={{ color: 'var(--muted)', fontSize: 13.5, margin: '5px 0 16px' }}>Pick an older audit (A) and a newer one (B) to see score and issue changes.</p>
               <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: 14 }}>
                 {[['Audit A (before)', compareA, setCompareA], ['Audit B (after)', compareB, setCompareB]].map(([label, value, setter]) => (
                   <div key={label}>
@@ -441,7 +441,7 @@ export default function AuditPage() {
 
           {/* History */}
           <div className="card fade" style={{ padding: 24, overflowX: 'auto' }}>
-            <h3 style={{ fontWeight: 900, fontSize: 16, color: '#07142e', marginBottom: 8 }}>Audit history</h3>
+            <h3 style={{ fontWeight: 700, fontSize: 16, color: 'var(--ink)', marginBottom: 8 }}>Audit history</h3>
             {history.length === 0 ? (
               <Empty title="No website audits yet" hint="Run your first audit above — results are saved here automatically." />
             ) : (
@@ -449,8 +449,8 @@ export default function AuditPage() {
                 <thead><tr><th>Date</th><th>Website</th><th>Client / Project</th><th>Score</th><th>Critical</th><th>Pages</th><th></th></tr></thead>
                 <tbody>
                   {history.map((a) => (
-                    <tr key={a.id} style={current?.id === a.id ? { background: '#eff6ff' } : undefined}>
-                      <td style={{ whiteSpace: 'nowrap', color: '#5b6f92' }}>{fmtDate(a.createdAt)}</td>
+                    <tr key={a.id} style={current?.id === a.id ? { background: 'var(--brand-soft)' } : undefined}>
+                      <td style={{ whiteSpace: 'nowrap', color: 'var(--muted)' }}>{fmtDate(a.createdAt)}</td>
                       <td style={{ wordBreak: 'break-all', fontWeight: 600, maxWidth: 320 }}>{a.url || '—'}</td>
                       <td>{[clientName(a.clientId), projectName(a.projectId)].filter(Boolean).join(' · ') || '—'}</td>
                       <td>{a.scores?.overall != null

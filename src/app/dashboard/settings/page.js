@@ -1,6 +1,7 @@
 'use client';
 import { useEffect, useState } from 'react';
 import Shell from '@/components/Shell';
+import { Check } from 'lucide-react';
 import { useAuth, toast, Loading } from '@/components/ui';
 import { getDB, saveDB, getSettings, isSupabaseConfigured, logActivity } from '@/lib/store';
 
@@ -78,8 +79,8 @@ export default function SettingsPage() {
     <Shell user={user} title="Settings">
       <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(330px,1fr))', gap: 18, alignItems: 'start' }}>
         <div className="card fade" style={{ padding: 22 }}>
-          <h2 style={{ fontWeight: 800, fontSize: 16, marginBottom: 8 }}>Audit preferences</h2>
-          <p style={{ color: '#5b6f92', fontSize: 14, marginBottom: 14 }}>
+          <h2 style={{ fontWeight: 600, fontSize: 16, marginBottom: 8 }}>Audit preferences</h2>
+          <p style={{ color: 'var(--muted)', fontSize: 14, marginBottom: 14 }}>
             Default number of pages to crawl per audit. The platform maximum set by the admin is{' '}
             <strong>{settings.crawlLimit} pages</strong>; daily audit limit is{' '}
             <strong>{settings.usageLimitPerDay}</strong>.
@@ -93,8 +94,8 @@ export default function SettingsPage() {
         </div>
 
         <div className="card fade" style={{ padding: 22 }}>
-          <h2 style={{ fontWeight: 800, fontSize: 16, marginBottom: 8 }}>Report branding defaults</h2>
-          <p style={{ color: '#5b6f92', fontSize: 14, marginBottom: 14 }}>
+          <h2 style={{ fontWeight: 600, fontSize: 16, marginBottom: 8 }}>Report branding defaults</h2>
+          <p style={{ color: 'var(--muted)', fontSize: 14, marginBottom: 14 }}>
             Used to pre-fill white-label PDF reports.
           </p>
           <div style={{ display: 'grid', gap: 12 }}>
@@ -106,10 +107,10 @@ export default function SettingsPage() {
         </div>
 
         <div className="card fade" style={{ padding: 22 }}>
-          <h2 style={{ fontWeight: 800, fontSize: 16, marginBottom: 12 }}>Integration status</h2>
+          <h2 style={{ fontWeight: 600, fontSize: 16, marginBottom: 12 }}>Integration status</h2>
           {isSupabaseConfigured ? (
             <>
-              <span className="badge b-pass" style={{ fontSize: 14, padding: '6px 14px' }}>✓ Supabase connected (Cloud Mode)</span>
+              <span className="badge b-pass" style={{ fontSize: 14, padding: '6px 14px' }}><Check size={15} /> Supabase connected (Cloud Mode)</span>
               <p style={{ fontSize: 14, marginTop: 12 }}>
                 Accounts use Supabase Auth and your data is mirrored to Supabase tables, so it is available
                 across devices.
@@ -130,7 +131,7 @@ export default function SettingsPage() {
         </div>
 
         <div className="card fade" style={{ padding: 22 }}>
-          <h2 style={{ fontWeight: 800, fontSize: 16, marginBottom: 8 }}>Your data</h2>
+          <h2 style={{ fontWeight: 600, fontSize: 16, marginBottom: 8 }}>Your data</h2>
           <div style={{ display: 'flex', gap: 6, flexWrap: 'wrap', marginBottom: 16 }}>
             {OWN_COLLECTIONS.map(c => <span key={c} className="badge b-gray">{c}: {counts[c] ?? 0}</span>)}
           </div>
@@ -138,7 +139,7 @@ export default function SettingsPage() {
             <button className="btn" onClick={exportData}>Export my data (JSON)</button>
             <button className="btn-danger" onClick={clearData}>Clear my data</button>
           </div>
-          <p style={{ fontSize: 13, color: '#5b6f92', marginTop: 12 }}>
+          <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 12 }}>
             Export downloads everything you own as one JSON file. “Clear my data” permanently deletes your
             clients, projects, audits and other records, but keeps your account.
           </p>

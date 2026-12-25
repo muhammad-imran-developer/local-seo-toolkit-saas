@@ -54,8 +54,8 @@ export default function KeywordsPage() {
   return (
     <Shell user={user} title="Keyword Research">
       <div className="card fade" style={{ padding: 22, marginBottom: 20 }}>
-        <h2 style={{ fontWeight: 800, fontSize: 17, marginBottom: 4 }}>Local keyword generator</h2>
-        <p style={{ color: '#5b6f92', fontSize: 14, marginBottom: 16 }}>
+        <h2 style={{ fontWeight: 600, fontSize: 17, marginBottom: 4 }}>Local keyword generator</h2>
+        <p style={{ color: 'var(--muted)', fontSize: 14, marginBottom: 16 }}>
           Builds intent-grouped local keyword ideas with page mapping. Search volume, difficulty and CPC need a paid
           data provider, so those columns honestly show “Unavailable” instead of invented numbers.
         </p>
@@ -88,7 +88,7 @@ export default function KeywordsPage() {
           </div>
           {result.groups.map((g, gi) => (
             <div key={gi} className="card" style={{ padding: 20, marginBottom: 16, overflowX: 'auto' }}>
-              <h3 style={{ fontWeight: 800, fontSize: 16, marginBottom: 10 }}>
+              <h3 style={{ fontWeight: 600, fontSize: 16, marginBottom: 10 }}>
                 {g.name} {g.intent && <span className="badge b-info" style={{ marginLeft: 6 }}>{g.intent}</span>}
                 <span className="badge b-gray" style={{ marginLeft: 6 }}>{g.keywords?.length || 0}</span>
               </h3>
@@ -113,7 +113,7 @@ export default function KeywordsPage() {
         </div>
       )}
 
-      <h2 style={{ fontWeight: 800, fontSize: 17, margin: '26px 0 12px' }}>Saved research</h2>
+      <h2 style={{ fontWeight: 600, fontSize: 17, margin: '26px 0 12px' }}>Saved research</h2>
       {history.length === 0
         ? <Empty title="No saved keyword research" hint="Generate keywords and click “Save research” to keep them here." />
         : <div className="card" style={{ padding: 8, overflowX: 'auto' }}><table>
