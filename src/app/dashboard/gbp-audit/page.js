@@ -174,7 +174,7 @@ export default function GbpAuditPage() {
                 <input id="primaryCategory" className="inp" placeholder="e.g. Dentist" value={form.primaryCategory} onChange={set('primaryCategory')} required />
               </div>
               <div>
-                <label className="lbl" htmlFor="additionalCategories">Additional categories (comma separated)</label>
+                <label className="lbl" htmlFor="additionalCategories">Additional categories</label>
                 <input id="additionalCategories" className="inp" placeholder="e.g. Cosmetic dentist, Dental clinic" value={form.additionalCategories} onChange={set('additionalCategories')} />
               </div>
               <div>
@@ -194,15 +194,15 @@ export default function GbpAuditPage() {
                 <input id="hours" className="inp" placeholder="e.g. Mon–Sat 9:00–18:00, Sun closed" value={form.hours} onChange={set('hours')} />
               </div>
               <div>
-                <label className="lbl" htmlFor="services">Services (comma separated)</label>
-                <input id="services" className="inp" placeholder="Services listed on profile" value={form.services} onChange={set('services')} />
+                <label className="lbl" htmlFor="services">Services</label>
+                <input id="services" className="inp" placeholder="Comma separated, e.g. Cleaning, Whitening" value={form.services} onChange={set('services')} />
               </div>
               <div>
-                <label className="lbl" htmlFor="products">Products (comma separated)</label>
-                <input id="products" className="inp" placeholder="Products listed on profile" value={form.products} onChange={set('products')} />
+                <label className="lbl" htmlFor="products">Products</label>
+                <input id="products" className="inp" placeholder="Comma separated products" value={form.products} onChange={set('products')} />
               </div>
               <div>
-                <label className="lbl" htmlFor="attributes">Attributes (comma separated)</label>
+                <label className="lbl" htmlFor="attributes">Attributes</label>
                 <input id="attributes" className="inp" placeholder="e.g. Wheelchair accessible, Free parking" value={form.attributes} onChange={set('attributes')} />
               </div>
               <div>
