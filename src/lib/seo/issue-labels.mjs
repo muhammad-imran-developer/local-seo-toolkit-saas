@@ -63,7 +63,7 @@ export const CHECK_LABELS = {
   // Standalone / not-tested issues (already problem-worded)
   'website-not-crawled': L('Website crawled successfully', 'Website could not be crawled'),
   'canonical-targets-not-checked': L('Canonical targets checked', 'Canonical targets not checked', { notTested: 'Some canonical targets not checked' }),
-  'http-https-not-tested': L('HTTP redirects to HTTPS', 'HTTP does not redirect to HTTPS', { notTested: 'HTTP-to-HTTPS redirect not tested' }),
+  'http-https-not-tested': L('HTTP-to-HTTPS redirect verified', 'HTTP-to-HTTPS redirect missing', { notTested: 'HTTP-to-HTTPS redirect not tested' }),
   'robots-no-sitemap-ref': L('robots.txt references the sitemap', 'robots.txt has no Sitemap reference'),
   'robots-blocked-pages': L('No pages blocked by robots.txt', 'Pages blocked by robots.txt', { notTested: 'Pages blocked by robots.txt (not crawled)' }),
   'links-unverified': L('All links verified', 'Links could not be verified', { notTested: 'Some links could not be verified' }),
