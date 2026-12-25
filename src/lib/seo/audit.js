@@ -1,0 +1,982 @@
+// Rule-based SEO audit scoring. Scores come ONLY from checks that were
+// actually run against crawled data — nothing unchecked is marked passed.
+
+const clampScore = (n) => Math.max(0, Math.min(100, Math.round(n)));
+
+function issue({ name, url, explanation, why, solution, priority, category, count = 1 }) {
+  return { name, url: url || '', explanation, why, solution, priority, category, count };
+}
+
+function trimPage(page) {
+  return {
+    ...page,
+    textSample: (page.textSample || '').slice(0, 500),
+    h2: (page.h2 || []).slice(0, 30),
+    h3: (page.h3 || []).slice(0, 30),
+    images: {
+      total: page.images ? page.images.total : 0,
+      missingAlt: page.images ? (page.images.missingAlt || []).slice(0, 20) : [],
+      emptyAlt: page.images ? page.images.emptyAlt : 0,
+    },
+    links: {
+      internal: page.links ? (page.links.internal || []).slice(0, 50) : [],
+      external: page.links ? (page.links.external || []).slice(0, 50) : [],
+      internalCount: page.links ? page.links.internalCount : 0,
+      externalCount: page.links ? page.links.externalCount : 0,
+    },
+  };
+}
+
+export function buildAuditReport(crawl, opts = {}) {
+  const pages = (crawl && crawl.pages) || [];
+  const startUrl = (crawl && (crawl.finalUrl || crawl.startUrl)) || opts.url || '';
+  const brokenLinks = (crawl && crawl.brokenLinks) || [];
+  const robots = (crawl && crawl.robots) || { found: false, disallowedCount: 0, content: '' };
+  const sitemap = (crawl && crawl.sitemap) || { found: false, url: '', status: 0, urlCount: 0 };
+  const issues = [];
+  // score buckets: { earned, possible }
+  const buckets = {
+    technical: { earned: 0, possible: 0 },
+    onPage: { earned: 0, possible: 0 },
+    content: { earned: 0, possible: 0 },
+    local: { earned: 0, possible: 0 },
+  };
+
+  if (pages.length === 0) {
+    issues.push(issue({
+      name: 'Website could not be crawled',
+      url: startUrl,
+      explanation: 'No pages could be fetched from this website, so no SEO checks could be run.',
+      why: 'If our crawler cannot reach the site, search engines may also struggle to index it.',
+      solution: 'Check the domain is live, DNS resolves, and the server is not blocking crawlers or returning errors.',
+      priority: 'critical',
+      category: 'Technical',
+    }));
+    return {
+      scores: { overall: 0, technical: 0, onPage: 0, content: 0, local: 0 },
+      issues,
+      summary: { critical: 1, warning: 0, passed: 0, pagesCrawled: 0 },
+      pages: [],
+      brokenLinks,
+      robots,
+      sitemap,
+      startUrl,
+      finalUrl: (crawl && crawl.finalUrl) || startUrl,
+      generatedAt: new Date().toISOString(),
+    };
+  }
+
+  const okPages = pages.filter((p) => p.status >= 200 && p.status < 400);
+
+  /**
+   * Per-page aggregate check. `test(page)` returns true (pass), false (fail)
+   * or null (not applicable / not checked for that page).
+   * Earned points are proportional to the pass rate.
+   */
+  function pageCheck({
+    bucket, category, weight, name, failPriority = 'warning', test, failIssue, passExplanation,
+    passWhy, passSolution, earnedOverride = null,
+  }) {
+    const applicable = [];
+    const failures = [];
+    for (const page of pages) {
+      const result = test(page);
+      if (result === null || result === undefined) continue;
+      applicable.push(page);
+      if (!result) failures.push(page);
+    }
+    if (applicable.length === 0) return; // not checked => no points, no passed issue
+    const passRate = (applicable.length - failures.length) / applicable.length;
+    buckets[bucket].possible += weight;
+    buckets[bucket].earned += earnedOverride !== null ? earnedOverride(weight, passRate) : weight * passRate;
+    if (failures.length === 0) {
+      issues.push(issue({
+        name, url: startUrl, explanation: passExplanation, why: passWhy, solution: passSolution,
+        priority: 'passed', category, count: applicable.length,
+      }));
+    } else {
+      for (const page of failures) {
+        const detail = failIssue(page) || {};
+        issues.push(issue({
+          name: detail.name || name,
+          url: page.url,
+          explanation: detail.explanation || passExplanation,
+          why: detail.why || passWhy,
+          solution: detail.solution || passSolution,
+          priority: detail.priority || failPriority,
+          category,
+          count: detail.count || 1,
+        }));
+      }
+    }
+  }
+
+  /** Site-level check: single pass/fail for the whole crawl. */
+  function siteCheck({
+    bucket, category, weight, name, passed, failPriority = 'warning',
+    explanation, why, solution, url = startUrl, count = 1, earnedFraction = null,
+  }) {
+    buckets[bucket].possible += weight;
+    const fraction = earnedFraction !== null ? earnedFraction : (passed ? 1 : 0);
+    buckets[bucket].earned += weight * Math.max(0, Math.min(1, fraction));
+    issues.push(issue({
+      name, url, explanation, why, solution,
+      priority: passed ? 'passed' : failPriority, category, count,
+    }));
+  }
+
+  // ------------------------------------------------------------ Technical
+  pageCheck({
+    bucket: 'technical', category: 'Technical', weight: 10, name: 'HTTPS enabled',
+    failPriority: 'critical',
+    test: (p) => (p.status === 0 ? null : p.https),
+    failIssue: () => ({
+      explanation: 'This page is served over HTTP instead of HTTPS.',
+      why: 'HTTPS is a Google ranking signal and browsers warn visitors that HTTP pages are "Not secure", which kills trust and calls.',
+      solution: 'Install an SSL certificate (free via Let\'s Encrypt on most hosts) and redirect all HTTP URLs to HTTPS.',
+    }),
+    passExplanation: 'All crawled pages are served securely over HTTPS.',
+    passWhy: 'HTTPS is a ranking signal and keeps visitor data private.',
+    passSolution: 'Keep the SSL certificate renewed and all redirects pointing to HTTPS.',
+  });
+
+  pageCheck({
+    bucket: 'technical', category: 'Technical', weight: 10, name: 'Pages return a healthy status code',
+    failPriority: 'critical',
+    test: (p) => p.status >= 200 && p.status < 400,
+    failIssue: (p) => ({
+      name: p.status === 0 ? 'Page could not be fetched' : `Page returns HTTP ${p.status}`,
+      explanation: p.status === 0
+        ? `This page could not be fetched${p.error ? ` (${p.error})` : ''}.`
+        : `This page returns an HTTP ${p.status} error.`,
+      why: 'Error pages waste crawl budget, lose rankings, and frustrate visitors who land on them.',
+      solution: 'Fix the server error, restore the page, or 301-redirect the URL to the closest relevant live page and update internal links.',
+    }),
+    passExplanation: 'Every crawled page returned a successful (2xx/3xx) status code.',
+    passWhy: 'Healthy status codes let search engines index your pages and visitors reach them.',
+    passSolution: 'Monitor Search Console coverage reports for new errors.',
+  });
+
+  pageCheck({
+    bucket: 'technical', category: 'Technical', weight: 5, name: 'No long redirect chains',
+    test: (p) => (p.redirectChain || []).length <= 2,
+    failIssue: (p) => ({
+      explanation: `This URL redirects ${(p.redirectChain || []).length} times before reaching the final page.`,
+      why: 'Long redirect chains slow the page down and dilute ranking signals; Google may stop following them.',
+      solution: 'Update links and redirects so every old URL points directly to the final destination in one hop.',
+    }),
+    passExplanation: 'No crawled URL needed more than 2 redirects to reach its final page.',
+    passWhy: 'Short redirect paths keep pages fast and preserve ranking signals.',
+    passSolution: 'When you move pages, always redirect straight to the final URL.',
+  });
+
+  pageCheck({
+    bucket: 'technical', category: 'Technical', weight: 6, name: 'Canonical tag present',
+    test: (p) => (p.status >= 400 || p.status === 0 ? null : Boolean(p.canonical)),
+    failIssue: () => ({
+      explanation: 'This page has no canonical tag.',
+      why: 'Without a canonical, Google may index duplicate versions of the page (with/without www, tracking parameters) and split its ranking power.',
+      solution: 'Add a self-referencing canonical tag: <link rel="canonical" href="the preferred URL of this page">.',
+    }),
+    passExplanation: 'Every crawled page declares a canonical URL.',
+    passWhy: 'Canonicals tell Google which version of a page to index.',
+    passSolution: 'Keep canonicals self-referencing on unique pages.',
+  });
+
+  const canonicalNorm = (u) => String(u || '').toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+  pageCheck({
+    bucket: 'technical', category: 'Technical', weight: 4, name: 'Canonical points to the page itself',
+    test: (p) => (!p.canonical ? null : canonicalNorm(p.canonical) === canonicalNorm(p.url)),
+    failIssue: (p) => ({
+      explanation: `This page's canonical points to a different URL (${p.canonical}).`,
+      why: 'A canonical to another page tells Google to drop this page from the index in favour of the other one — correct only for true duplicates.',
+      solution: 'If this page should rank on its own, make the canonical self-referencing. Keep cross-page canonicals only for genuine duplicates.',
+    }),
+    passExplanation: 'Canonical tags are self-referencing on crawled pages.',
+    passWhy: 'Self-referencing canonicals confirm each page as the indexable version.',
+    passSolution: 'No action needed; re-check after URL changes.',
+  });
+
+  pageCheck({
+    bucket: 'technical', category: 'Technical', weight: 5, name: 'No accidental noindex',
+    failPriority: 'critical',
+    test: (p) => (p.status >= 400 || p.status === 0 ? null : !/noindex/i.test(p.robotsMeta || '')),
+    failIssue: () => ({
+      explanation: 'This page has a "noindex" robots meta tag, so search engines are told to keep it out of the index.',
+      why: 'A noindexed page cannot appear in Google results at all — a common accidental cause of lost traffic.',
+      solution: 'Remove "noindex" from the robots meta tag (or the SEO plugin setting) if this page should be findable.',
+    }),
+    passExplanation: 'No crawled page is blocked by a noindex tag.',
+    passWhy: 'Indexable pages can appear in search results.',
+    passSolution: 'Keep noindex only on admin, thank-you and duplicate pages.',
+  });
+
+  pageCheck({
+    bucket: 'technical', category: 'Technical', weight: 5, name: 'Mobile viewport tag present',
+    test: (p) => (p.status >= 400 || p.status === 0 ? null : Boolean(p.viewport)),
+    failIssue: () => ({
+      explanation: 'This page has no viewport meta tag.',
+      why: 'Without a viewport tag the page will not scale on phones. Google indexes the mobile version of your site, so this hurts mobile rankings and usability.',
+      solution: 'Add <meta name="viewport" content="width=device-width, initial-scale=1"> to the page head.',
+    }),
+    passExplanation: 'Crawled pages include a mobile viewport tag.',
+    passWhy: 'The viewport tag lets pages scale correctly on phones.',
+    passSolution: 'Keep testing key pages on a real phone.',
+  });
+
+  pageCheck({
+    bucket: 'technical', category: 'Technical', weight: 3, name: 'HTML lang attribute set',
+    test: (p) => (p.status >= 400 || p.status === 0 ? null : Boolean(p.lang)),
+    failIssue: () => ({
+      explanation: 'The <html> tag has no lang attribute.',
+      why: 'The lang attribute helps search engines and screen readers understand the page language and target the right audience.',
+      solution: 'Set the language on the html tag, e.g. <html lang="en">.',
+    }),
+    passExplanation: 'Pages declare their language with the lang attribute.',
+    passWhy: 'Language declaration helps search engines serve the page to the right audience.',
+    passSolution: 'No action needed.',
+  });
+
+  siteCheck({
+    bucket: 'technical', category: 'Technical', weight: 8, name: 'XML sitemap found',
+    passed: Boolean(sitemap.found),
+    explanation: sitemap.found
+      ? `A sitemap was found at ${sitemap.url} listing ${sitemap.urlCount} URL(s).`
+      : 'No XML sitemap was found in robots.txt or at /sitemap.xml.',
+    why: 'A sitemap helps Google discover every important page quickly, especially new service and location pages.',
+    solution: 'Generate an XML sitemap (most SEO plugins do this), submit it in Google Search Console, and reference it in robots.txt.',
+    url: sitemap.url || startUrl,
+    count: sitemap.urlCount || 1,
+  });
+
+  siteCheck({
+    bucket: 'technical', category: 'Technical', weight: 6, name: 'robots.txt found',
+    passed: Boolean(robots.found),
+    explanation: robots.found
+      ? `robots.txt is reachable and contains ${robots.disallowedCount || 0} disallow rule(s) applying to crawlers.`
+      : 'No robots.txt file was found at the root of the site.',
+    why: 'robots.txt guides crawlers away from admin/duplicate areas and points them to your sitemap.',
+    solution: 'Add a robots.txt that allows important pages, blocks admin areas, and includes a Sitemap: line.',
+  });
+
+  // ---------------------------------------------------------------- Links
+  const brokenInternal = brokenLinks.filter((b) => b.type === 'internal');
+  const brokenExternal = brokenLinks.filter((b) => b.type === 'external');
+  siteCheck({
+    bucket: 'technical', category: 'Links', weight: 10, name: 'No broken internal links',
+    passed: brokenInternal.length === 0,
+    failPriority: 'critical',
+    earnedFraction: brokenInternal.length === 0 ? 1 : Math.max(0, 1 - brokenInternal.length / 10),
+    explanation: brokenInternal.length === 0
+      ? 'No broken internal links were found among the links checked.'
+      : `${brokenInternal.length} internal link(s) point to pages that return errors (e.g. ${brokenInternal[0].url} → HTTP ${brokenInternal[0].status || 'no response'}).`,
+    why: 'Broken internal links waste crawl budget, leak ranking power, and send visitors to dead ends.',
+    solution: 'Update each broken link to a live page, restore the missing page, or add a 301 redirect to the closest relevant page.',
+    count: Math.max(1, brokenInternal.length),
+  });
+
+  const externalChecked = pages.some((p) => p.links && p.links.externalCount > 0);
+  if (externalChecked) {
+    siteCheck({
+      bucket: 'technical', category: 'Links', weight: 4, name: 'No broken external links',
+      passed: brokenExternal.length === 0,
+      earnedFraction: brokenExternal.length === 0 ? 1 : Math.max(0, 1 - brokenExternal.length / 10),
+      explanation: brokenExternal.length === 0
+        ? 'External links checked during the crawl are all reachable.'
+        : `${brokenExternal.length} external link(s) are broken (e.g. ${brokenExternal[0].url} → HTTP ${brokenExternal[0].status || 'no response'}).`,
+      why: 'Dead outbound links look neglected and give visitors a poor experience.',
+      solution: 'Replace or remove broken external links, or point them to the current live resource.',
+      count: Math.max(1, brokenExternal.length),
+    });
+  }
+
+  // Internal linking: pages (other than the start page) with no inlinks.
+  if (pages.length > 1) {
+    const inlinkCounts = new Map(pages.map((p) => [p.url, 0]));
+    const byKey = new Map();
+    const keyOf = (u) => String(u).toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+    pages.forEach((p) => byKey.set(keyOf(p.url), p.url));
+    for (const page of pages) {
+      for (const link of (page.links && page.links.internal) || []) {
+        const target = byKey.get(keyOf(link));
+        if (target && target !== page.url) inlinkCounts.set(target, (inlinkCounts.get(target) || 0) + 1);
+      }
+    }
+    const orphans = pages.filter((p) => p.url !== startUrl && (inlinkCounts.get(p.url) || 0) === 0 && p.status < 400);
+    buckets.content.possible += 8;
+    buckets.content.earned += 8 * (1 - orphans.length / Math.max(1, pages.length - 1));
+    if (orphans.length === 0) {
+      issues.push(issue({
+        name: 'Internal linking covers all crawled pages', url: startUrl,
+        explanation: 'Every crawled page (other than the start page) is linked from at least one other crawled page.',
+        why: 'Internal links help Google discover pages and pass ranking power to service and location pages.',
+        solution: 'Keep linking new pages from relevant existing pages with descriptive anchor text.',
+        priority: 'passed', category: 'Links', count: pages.length,
+      }));
+    } else {
+      for (const page of orphans) {
+        issues.push(issue({
+          name: 'Page has no internal links pointing to it (orphan page)', url: page.url,
+          explanation: 'No other crawled page links to this page.',
+          why: 'Orphan pages are hard for Google to discover and receive no internal ranking power, so they rarely rank.',
+          solution: 'Link to this page from relevant pages (menu, service lists, related content) using keyword-rich anchor text.',
+          priority: 'warning', category: 'Links',
+        }));
+      }
+    }
+  }
+
+  // --------------------------------------------------------------- On-Page
+  pageCheck({
+    bucket: 'onPage', category: 'On-Page', weight: 10, name: 'Title tag present',
+    failPriority: 'critical',
+    test: (p) => (p.status >= 400 || p.status === 0 ? null : Boolean(p.title)),
+    failIssue: () => ({
+      explanation: 'This page has no title tag.',
+      why: 'The title tag is the clickable headline in Google results and one of the strongest on-page ranking signals.',
+      solution: 'Add a unique title with the main keyword and city, e.g. "Plumber in Austin, TX | Business Name".',
+    }),
+    passExplanation: 'Every crawled page has a title tag.',
+    passWhy: 'Titles drive clicks from search results and signal page topic.',
+    passSolution: 'Keep titles unique and keyword-focused.',
+  });
+
+  pageCheck({
+    bucket: 'onPage', category: 'On-Page', weight: 8, name: 'Title length 30–60 characters',
+    test: (p) => (!p.title ? null : p.titleLength >= 30 && p.titleLength <= 60),
+    failIssue: (p) => ({
+      explanation: `The title is ${p.titleLength} characters long ("${p.title}"), outside the ideal 30–60 range.`,
+      why: p.titleLength > 60
+        ? 'Long titles get cut off in search results, hiding keywords and reducing clicks.'
+        : 'Very short titles waste ranking and click potential — there is room for keywords and location.',
+      solution: 'Rewrite the title to 30–60 characters with the primary keyword, city, and brand.',
+    }),
+    passExplanation: 'Titles are within the ideal 30–60 character range.',
+    passWhy: 'Well-sized titles display fully in search results.',
+    passSolution: 'No action needed.',
+  });
+
+  pageCheck({
+    bucket: 'onPage', category: 'On-Page', weight: 10, name: 'Meta description present',
+    test: (p) => (p.status >= 400 || p.status === 0 ? null : Boolean(p.metaDescription)),
+    failIssue: () => ({
+      explanation: 'This page has no meta description.',
+      why: 'Google will invent the snippet shown under your title, usually badly. A written description with a call to action earns more clicks.',
+      solution: 'Write a unique 120–160 character description with the service, city, and a reason to call or click.',
+    }),
+    passExplanation: 'Every crawled page has a meta description.',
+    passWhy: 'Meta descriptions control your search snippet and lift click-through rate.',
+    passSolution: 'Keep descriptions unique per page.',
+  });
+
+  pageCheck({
+    bucket: 'onPage', category: 'On-Page', weight: 8, name: 'Meta description length 120–160 characters',
+    test: (p) => (!p.metaDescription ? null : p.metaDescriptionLength >= 120 && p.metaDescriptionLength <= 160),
+    failIssue: (p) => ({
+      explanation: `The meta description is ${p.metaDescriptionLength} characters, outside the ideal 120–160 range.`,
+      why: p.metaDescriptionLength > 160
+        ? 'Over-long descriptions are truncated in results, cutting off your call to action.'
+        : 'Short descriptions under-sell the page and leave snippet space unused.',
+      solution: 'Aim for 120–160 characters: service + city + benefit + call to action.',
+    }),
+    passExplanation: 'Meta descriptions are within the ideal 120–160 character range.',
+    passWhy: 'Right-sized descriptions display fully and sell the click.',
+    passSolution: 'No action needed.',
+  });
+
+  pageCheck({
+    bucket: 'onPage', category: 'On-Page', weight: 10, name: 'Exactly one H1 heading',
+    test: (p) => (p.status >= 400 || p.status === 0 ? null : (p.h1 || []).length === 1),
+    failIssue: (p) => ({
+      name: (p.h1 || []).length === 0 ? 'Missing H1 heading' : 'Multiple H1 headings',
+      explanation: (p.h1 || []).length === 0
+        ? 'This page has no H1 heading.'
+        : `This page has ${(p.h1 || []).length} H1 headings (${(p.h1 || []).slice(0, 3).join(' / ')}).`,
+      why: 'The H1 is the main headline signal for the page topic. Missing or competing H1s dilute relevance.',
+      solution: 'Use exactly one H1 per page containing the primary keyword and city; demote other headings to H2.',
+    }),
+    passExplanation: 'Every crawled page has exactly one H1 heading.',
+    passWhy: 'A single clear H1 focuses the page topic for Google and visitors.',
+    passSolution: 'Keep one keyword-rich H1 per page.',
+  });
+
+  pageCheck({
+    bucket: 'onPage', category: 'On-Page', weight: 6, name: 'H2 subheadings present',
+    test: (p) => (p.status >= 400 || p.status === 0 || p.wordCount < 100 ? null : (p.h2 || []).length > 0),
+    failIssue: () => ({
+      explanation: 'This page has content but no H2 subheadings.',
+      why: 'H2s break content into scannable sections and give Google extra topical signals (services, areas, FAQs).',
+      solution: 'Add H2 subheadings for each service/section, including related keywords and locations where natural.',
+    }),
+    passExplanation: 'Content pages use H2 subheadings to structure the copy.',
+    passWhy: 'Subheadings improve readability and topical relevance.',
+    passSolution: 'No action needed.',
+  });
+
+  // Image alt coverage (earned proportional to covered images).
+  const totalImages = pages.reduce((sum, p) => sum + ((p.images && p.images.total) || 0), 0);
+  if (totalImages > 0) {
+    const badImages = pages.reduce(
+      (sum, p) => sum + ((p.images && (p.images.missingAlt || []).length) || 0) + ((p.images && p.images.emptyAlt) || 0),
+      0,
+    );
+    pageCheck({
+      bucket: 'onPage', category: 'On-Page', weight: 10, name: 'Images have alt text',
+      test: (p) => (!p.images || p.images.total === 0
+        ? null
+        : (p.images.missingAlt || []).length + (p.images.emptyAlt || 0) === 0),
+      earnedOverride: (weight) => weight * Math.max(0, (totalImages - badImages) / totalImages),
+      failIssue: (p) => {
+        const missing = (p.images.missingAlt || []).length;
+        const empty = p.images.emptyAlt || 0;
+        return {
+          explanation: `${missing + empty} of ${p.images.total} image(s) on this page have ${missing ? 'missing' : 'empty'} alt text.`,
+          why: 'Alt text helps images rank in Google Images, improves accessibility, and adds local relevance when it mentions the service and city.',
+          solution: 'Add short descriptive alt text to each image (what it shows + service/city where relevant); leave alt empty only for purely decorative images.',
+          count: missing + empty,
+        };
+      },
+      passExplanation: `All ${totalImages} crawled image(s) have alt text.`,
+      passWhy: 'Alt text supports image search rankings and accessibility.',
+      passSolution: 'Keep adding descriptive alt text to new images.',
+    });
+  }
+
+  pageCheck({
+    bucket: 'onPage', category: 'On-Page', weight: 6, name: 'Open Graph tags present',
+    test: (p) => (p.status >= 400 || p.status === 0 ? null : Boolean(p.og && p.og.title && p.og.description && p.og.image)),
+    failIssue: (p) => {
+      const missing = ['title', 'description', 'image'].filter((k) => !(p.og && p.og[k]));
+      return {
+        explanation: `Missing Open Graph tag(s): ${missing.map((m) => `og:${m}`).join(', ')}.`,
+        why: 'OG tags control how the page looks when shared on Facebook, WhatsApp and LinkedIn — without them shares look broken and get fewer clicks.',
+        solution: 'Add og:title, og:description and a 1200×630 og:image (most SEO plugins can generate these from the title/description).',
+      };
+    },
+    passExplanation: 'Pages include og:title, og:description and og:image for social sharing.',
+    passWhy: 'Complete OG tags make shared links look professional.',
+    passSolution: 'No action needed.',
+  });
+
+  const anySchema = pages.some((p) => (p.structuredData || []).length > 0);
+  const schemaTypes = [...new Set(pages.flatMap((p) => p.structuredData || []))];
+  siteCheck({
+    bucket: 'onPage', category: 'On-Page', weight: 6, name: 'Structured data (schema) present',
+    passed: anySchema,
+    explanation: anySchema
+      ? `Schema types found across the crawl: ${schemaTypes.slice(0, 8).join(', ')}.`
+      : 'No JSON-LD structured data was found on any crawled page.',
+    why: 'Schema helps Google understand the business and can unlock rich results (stars, FAQs, opening hours) that win clicks.',
+    solution: 'Add LocalBusiness schema on the homepage/contact page and Service/FAQ schema where relevant.',
+  });
+
+  // Duplicate titles / meta descriptions / H1s across pages.
+  function duplicateCheck({ bucket, category, weight, name, getValue, why, solution }) {
+    const groups = new Map();
+    for (const page of okPages) {
+      const value = (getValue(page) || '').trim().toLowerCase();
+      if (!value) continue;
+      if (!groups.has(value)) groups.set(value, []);
+      groups.get(value).push(page);
+    }
+    if (groups.size === 0) return; // nothing to compare
+    const dupGroups = [...groups.entries()].filter(([, ps]) => ps.length > 1);
+    const dupPages = dupGroups.reduce((sum, [, ps]) => sum + ps.length, 0);
+    buckets[bucket].possible += weight;
+    buckets[bucket].earned += weight * Math.max(0, 1 - dupPages / Math.max(1, okPages.length));
+    if (dupGroups.length === 0) {
+      issues.push(issue({
+        name, url: startUrl,
+        explanation: `No duplicates found across ${okPages.length} crawled page(s).`,
+        why, solution, priority: 'passed', category, count: okPages.length,
+      }));
+    } else {
+      for (const [value, ps] of dupGroups) {
+        issues.push(issue({
+          name, url: ps[0].url,
+          explanation: `${ps.length} pages share the same value: "${value.slice(0, 90)}" (${ps.map((p) => p.url).join(', ')}).`,
+          why, solution, priority: 'warning', category, count: ps.length,
+        }));
+      }
+    }
+  }
+
+  duplicateCheck({
+    bucket: 'onPage', category: 'On-Page', weight: 5, name: 'No duplicate title tags',
+    getValue: (p) => p.title,
+    why: 'Duplicate titles make pages compete with each other and confuse Google about which page to rank.',
+    solution: 'Give every page a unique title targeting its own keyword/location.',
+  });
+  duplicateCheck({
+    bucket: 'onPage', category: 'On-Page', weight: 5, name: 'No duplicate meta descriptions',
+    getValue: (p) => p.metaDescription,
+    why: 'Duplicate descriptions waste the chance to sell each page differently in search results.',
+    solution: 'Write a unique meta description for each page.',
+  });
+  duplicateCheck({
+    bucket: 'content', category: 'Content', weight: 5, name: 'No duplicate H1 headings',
+    getValue: (p) => (p.h1 || [])[0] || '',
+    why: 'Identical H1s signal identical topics, so pages cannibalise each other instead of ranking for distinct searches.',
+    solution: 'Make each H1 unique to the page\'s service or location.',
+  });
+
+  // ---------------------------------------------------------------- Content
+  pageCheck({
+    bucket: 'content', category: 'Content', weight: 14, name: 'No thin content (300+ words)',
+    test: (p) => (p.status >= 400 || p.status === 0 ? null : p.wordCount >= 300),
+    failIssue: (p) => ({
+      explanation: `This page has only ${p.wordCount} words of body text.`,
+      why: 'Thin pages rarely rank for competitive local searches — Google favours pages that fully cover the service, area, pricing factors and FAQs.',
+      solution: 'Expand the page to 500+ useful words: service details, areas served, process, FAQs and a clear call to action.',
+    }),
+    passExplanation: 'Crawled pages have at least 300 words of body content.',
+    passWhy: 'Substantial content can rank for more searches and answer more questions.',
+    passSolution: 'Keep service/location pages detailed and unique.',
+  });
+
+  // URL structure
+  pageCheck({
+    bucket: 'technical', category: 'Technical', weight: 4, name: 'Clean URL structure',
+    test: (p) => (p.status >= 400 || p.status === 0
+      ? null
+      : p.urlLength <= 100 && !p.hasUnderscores && p.urlDepth <= 4),
+    failIssue: (p) => {
+      const problems = [];
+      if (p.urlLength > 100) problems.push(`URL is ${p.urlLength} characters long`);
+      if (p.hasUnderscores) problems.push('URL uses underscores instead of hyphens');
+      if (p.urlDepth > 4) problems.push(`URL is ${p.urlDepth} folders deep`);
+      return {
+        explanation: `URL structure issue: ${problems.join('; ')}.`,
+        why: 'Short, hyphenated, shallow URLs with keywords are easier for users and Google to understand and share.',
+        solution: 'Use short keyword URLs with hyphens, e.g. /services/drain-cleaning-austin/. Redirect old URLs with 301s if you change them.',
+      };
+    },
+    passExplanation: 'URLs are reasonably short, hyphenated and shallow.',
+    passWhy: 'Clean URLs are readable and keyword-friendly.',
+    passSolution: 'Keep new URLs short and descriptive.',
+  });
+
+  // ------------------------------------------------------------------ Local
+  const anyLocalSchema = pages.some((p) => p.hasLocalBusinessSchema);
+  siteCheck({
+    bucket: 'local', category: 'Local', weight: 22, name: 'LocalBusiness schema present',
+    passed: anyLocalSchema,
+    failPriority: 'critical',
+    explanation: anyLocalSchema
+      ? 'LocalBusiness (or a specific subtype) schema was found on the site.'
+      : 'No LocalBusiness schema was found on any crawled page.',
+    why: 'LocalBusiness schema explicitly tells Google your business name, address, phone, hours and service area — core signals for map-pack and local rankings.',
+    solution: 'Add LocalBusiness JSON-LD (specific subtype like Plumber/Dentist if available) with name, address, phone, geo, opening hours and sameAs links.',
+  });
+
+  const anyAddress = pages.some((p) => p.hasAddressHint);
+  siteCheck({
+    bucket: 'local', category: 'Local', weight: 20, name: 'Business address visible on website',
+    passed: anyAddress,
+    explanation: anyAddress
+      ? 'A street address or postal code pattern was found in page content.'
+      : 'No street address or postal code was found in the crawled page text.',
+    why: 'A visible, consistent address (NAP) builds trust and helps Google connect the website to the Google Business Profile.',
+    solution: 'Show the full business address in the footer and on the contact page, matching the Google Business Profile exactly. Service-area businesses should at least list city + ZIP areas served.',
+  });
+
+  const anyPhone = pages.some((p) => p.hasPhoneHint);
+  siteCheck({
+    bucket: 'local', category: 'Local', weight: 20, name: 'Phone number visible on website',
+    passed: anyPhone,
+    failPriority: 'critical',
+    explanation: anyPhone
+      ? 'A phone number (or tel: link) was found on the site.'
+      : 'No phone number was found in the crawled page text.',
+    why: 'Calls are the main conversion for local businesses. A visible, tappable number also reinforces NAP consistency with the GBP listing.',
+    solution: 'Put the main phone number in the header/footer as a tel: link, matching the Google Business Profile number.',
+  });
+
+  const anyMaps = pages.some((p) => p.hasMapsEmbed);
+  siteCheck({
+    bucket: 'local', category: 'Local', weight: 14, name: 'Google Maps embed present',
+    passed: anyMaps,
+    explanation: anyMaps
+      ? 'A Google Maps embed was found on at least one crawled page.'
+      : 'No Google Maps embed was found on any crawled page.',
+    why: 'An embedded map helps visitors find you and reinforces the business location to Google.',
+    solution: 'Embed the Google Business Profile map on the contact page (Share → Embed a map in Google Maps).',
+  });
+
+  const anyHours = pages.some((p) => p.hasOpeningHoursHint);
+  siteCheck({
+    bucket: 'local', category: 'Local', weight: 14, name: 'Opening hours mentioned',
+    passed: anyHours,
+    explanation: anyHours
+      ? 'Opening hours information was found on the site.'
+      : 'No opening hours were found in the crawled page text or schema.',
+    why: 'Hours help customers decide to call now and match the GBP listing, where "open now" is a ranking/conversion factor.',
+    solution: 'List opening hours in the footer/contact page and in LocalBusiness schema (openingHours), matching GBP.',
+  });
+
+  const locationPages = pages.filter((p) => /\/(locations?|areas?|service-areas?|cities)\b/i.test(p.url));
+  const servicePages = pages.filter((p) => /\/(services?|treatments?)\b/i.test(p.url));
+  siteCheck({
+    bucket: 'local', category: 'Local', weight: 10, name: 'Dedicated service or location pages',
+    passed: locationPages.length + servicePages.length > 0,
+    explanation: locationPages.length + servicePages.length > 0
+      ? `Found ${servicePages.length} service page(s) and ${locationPages.length} location page(s) in the crawl.`
+      : 'No URLs containing /service(s)/ or /location(s)/ were found in the crawl.',
+    why: 'Dedicated pages per service and per city are how local businesses rank for "service + city" searches beyond their homepage.',
+    solution: 'Create a unique page for each core service and each main city/area served, linked from the menu and homepage.',
+  });
+
+  // ----------------------------------------------------------------- scores
+  const categoryScore = (bucket) => (bucket.possible > 0 ? clampScore((bucket.earned / bucket.possible) * 100) : 0);
+  const scores = {
+    technical: categoryScore(buckets.technical),
+    onPage: categoryScore(buckets.onPage),
+    content: categoryScore(buckets.content),
+    local: categoryScore(buckets.local),
+  };
+  scores.overall = clampScore(
+    scores.technical * 0.3 + scores.onPage * 0.3 + scores.content * 0.2 + scores.local * 0.2,
+  );
+
+  const summary = {
+    critical: issues.filter((i) => i.priority === 'critical').length,
+    warning: issues.filter((i) => i.priority === 'warning').length,
+    passed: issues.filter((i) => i.priority === 'passed').length,
+    pagesCrawled: pages.length,
+  };
+
+  // Critical first, then warnings, then passed.
+  const order = { critical: 0, warning: 1, passed: 2 };
+  issues.sort((a, b) => order[a.priority] - order[b.priority]);
+
+  return {
+    scores,
+    issues,
+    summary,
+    pages: pages.map(trimPage),
+    brokenLinks,
+    robots,
+    sitemap,
+    startUrl,
+    finalUrl: (crawl && crawl.finalUrl) || startUrl,
+    generatedAt: new Date().toISOString(),
+  };
+}
+
+// ------------------------------------------------------------ local SEO audit
+
+const digitsOnly = (s) => String(s || '').replace(/\D/g, '');
+const normalizeText = (s) => String(s || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+
+export function analyzeLocalSeo(business = {}, crawl = null) {
+  const name = business.name || business.businessName || '';
+  const phone = business.phone || '';
+  const address = business.address || '';
+  const city = business.city || '';
+  const serviceArea = business.serviceArea || business.serviceAreas || '';
+  const pages = crawl && Array.isArray(crawl.pages) ? crawl.pages : null;
+  const hasCrawl = Boolean(pages && pages.length > 0);
+  const allText = hasCrawl ? normalizeText(pages.map((p) => p.textSample || '').join(' ')) : '';
+  const titlesAndMeta = hasCrawl
+    ? normalizeText(pages.map((p) => `${p.title || ''} ${p.metaDescription || ''}`).join(' '))
+    : '';
+  const siteUrl = (crawl && (crawl.finalUrl || crawl.startUrl)) || business.website || business.url || '';
+
+  const checks = [];
+  const add = (checkName, status, detail, recommendation) => {
+    checks.push({ name: checkName, status, detail, recommendation });
+  };
+  const notTested = (checkName, recommendation) => add(
+    checkName, 'not-tested',
+    'Website was not crawled, so this could not be checked automatically.',
+    recommendation,
+  );
+
+  // Business name (NAP)
+  if (!name) {
+    add('Business name on website', 'manual', 'No business name was provided to check against.', 'Provide the exact GBP business name and make sure it appears on the homepage and footer.');
+  } else if (!hasCrawl) {
+    notTested('Business name on website', `Make sure "${name}" appears exactly as on Google Business Profile in the site header/footer.`);
+  } else {
+    const found = allText.includes(normalizeText(name)) || titlesAndMeta.includes(normalizeText(name));
+    add(
+      'Business name on website', found ? 'pass' : 'fail',
+      found ? `"${name}" was found in the crawled page text/titles.` : `"${name}" was not found in the crawled page text or titles.`,
+      'Show the exact Google Business Profile business name on the homepage, footer and contact page (NAP consistency).',
+    );
+  }
+
+  // Phone (NAP)
+  if (!phone) {
+    add('Phone number on website (NAP)', 'manual', 'No phone number was provided to check against.', 'Provide the GBP phone number and display it as a tappable tel: link in header/footer.');
+  } else if (!hasCrawl) {
+    notTested('Phone number on website (NAP)', `Display ${phone} in the header/footer as a tel: link, matching GBP exactly.`);
+  } else {
+    const target = digitsOnly(phone).slice(-10);
+    const foundPhones = pages.flatMap((p) => p.phones || []).map((p) => digitsOnly(p).slice(-10));
+    const exact = target && foundPhones.includes(target);
+    const anyPhone = pages.some((p) => p.hasPhoneHint);
+    add(
+      'Phone number on website (NAP)',
+      exact ? 'pass' : 'fail',
+      exact
+        ? `The number ${phone} was found on the website.`
+        : anyPhone
+          ? `A phone number exists on the site but it does not match ${phone}.`
+          : `No phone number was found; ${phone} should be displayed.`,
+      'Use one consistent phone number across the website, GBP and citations — mismatched numbers weaken local trust signals.',
+    );
+  }
+
+  // Address (NAP)
+  if (!address && !city) {
+    add('Address on website (NAP)', 'manual', 'No address or city was provided to check against.', 'Provide the business address/city and show it in the footer and contact page.');
+  } else if (!hasCrawl) {
+    notTested('Address on website (NAP)', 'Show the full address (or service-area city + ZIPs) in the footer and contact page, matching GBP.');
+  } else {
+    const streetPart = normalizeText(String(address).split(',')[0]);
+    const zipMatch = String(address).match(/\b\d{5}(?:-\d{4})?\b/);
+    const zipsOnSite = pages.flatMap((p) => p.postalCodes || []);
+    const found = (streetPart && allText.includes(streetPart))
+      || (zipMatch && zipsOnSite.includes(zipMatch[0]))
+      || pages.some((p) => p.hasAddressHint);
+    add(
+      'Address on website (NAP)', found ? 'pass' : 'fail',
+      found ? 'An address / postal code was found in the crawled content.' : 'No matching street address or postal code was found in the crawled content.',
+      'Add the full NAP address to the footer and contact page exactly as listed on Google Business Profile.',
+    );
+  }
+
+  // City mentioned
+  if (!city) {
+    add('City mentioned on website', 'manual', 'No city was provided to check against.', 'Provide the main city and mention it naturally in titles, headings and copy.');
+  } else if (!hasCrawl) {
+    notTested('City mentioned on website', `Mention ${city} in the homepage title, H1 and copy.`);
+  } else {
+    const found = allText.includes(normalizeText(city)) || titlesAndMeta.includes(normalizeText(city));
+    add(
+      'City mentioned on website', found ? 'pass' : 'fail',
+      found ? `${city} is mentioned in the crawled content.` : `${city} was not found in the crawled content.`,
+      `Mention ${city} (and neighbourhoods served) naturally in headings and body copy.`,
+    );
+  }
+
+  // Schema / maps / hours
+  if (!hasCrawl) {
+    notTested('LocalBusiness schema', 'Add LocalBusiness JSON-LD with name, address, phone, geo and opening hours.');
+    notTested('Google Maps embed', 'Embed the GBP map on the contact page.');
+    notTested('Opening hours on website', 'List hours in footer/contact page and in schema, matching GBP.');
+  } else {
+    const schema = pages.some((p) => p.hasLocalBusinessSchema);
+    add('LocalBusiness schema', schema ? 'pass' : 'fail',
+      schema ? 'LocalBusiness schema was found.' : 'No LocalBusiness schema was found on crawled pages.',
+      'Add LocalBusiness JSON-LD (specific subtype if available) with NAP, geo, openingHours and sameAs.');
+    const maps = pages.some((p) => p.hasMapsEmbed);
+    add('Google Maps embed', maps ? 'pass' : 'fail',
+      maps ? 'A Google Maps embed was found.' : 'No Google Maps embed was found.',
+      'Embed the Google Business Profile map on the contact page.');
+    const hours = pages.some((p) => p.hasOpeningHoursHint);
+    add('Opening hours on website', hours ? 'pass' : 'fail',
+      hours ? 'Opening hours were found on the site.' : 'No opening hours were found on the site.',
+      'Show opening hours in the footer/contact page and schema, matching GBP.');
+  }
+
+  // Service-area mention
+  if (!hasCrawl) {
+    notTested('Service-area mention', 'Add an "Areas we serve" section listing cities/neighbourhoods.');
+  } else {
+    const areaText = normalizeText(Array.isArray(serviceArea) ? serviceArea.join(' ') : serviceArea);
+    const areaWords = areaText.split(' ').filter((w) => w.length > 2);
+    const mentionsServing = /\b(areas? we serve|service area|serving|proudly serving|nearby areas)\b/.test(
+      pages.map((p) => p.textSample || '').join(' ').toLowerCase(),
+    );
+    const found = mentionsServing || (areaWords.length > 0 && areaWords.some((w) => allText.includes(w)));
+    add('Service-area mention', found ? 'pass' : 'fail',
+      found ? 'Service-area language / served locations were found.' : 'No "areas we serve" content was found.',
+      'Add an "Areas we serve" section and dedicated location pages for each main city.');
+  }
+
+  // Location keywords in title/meta
+  if (!city) {
+    add('Location keyword in title/meta', 'manual', 'No city provided, so title/meta location targeting could not be checked.', 'Include "service + city" in the homepage and service page titles.');
+  } else if (!hasCrawl) {
+    notTested('Location keyword in title/meta', `Use titles like "Service in ${city} | ${name || 'Business'}".`);
+  } else {
+    const found = titlesAndMeta.includes(normalizeText(city));
+    add('Location keyword in title/meta', found ? 'pass' : 'fail',
+      found ? `${city} appears in at least one title/meta description.` : `${city} does not appear in any crawled title or meta description.`,
+      `Add ${city} to homepage and service page titles/meta descriptions (e.g. "Plumber in ${city}").`);
+  }
+
+  // Local internal links (URLs containing city slug)
+  if (!city) {
+    add('Local internal links (city pages)', 'manual', 'No city provided, so city-page URLs could not be checked.', 'Create /locations/<city>/ pages and link them from the menu/footer.');
+  } else if (!hasCrawl) {
+    notTested('Local internal links (city pages)', `Create and internally link a ${city} location page.`);
+  } else {
+    const slug = normalizeText(city).replace(/\s+/g, '-');
+    const urls = pages.flatMap((p) => [p.url, ...((p.links && p.links.internal) || [])]);
+    const found = urls.some((u) => String(u).toLowerCase().includes(slug));
+    add('Local internal links (city pages)', found ? 'pass' : 'fail',
+      found ? `URLs containing "${slug}" were found in the crawl/internal links.` : `No page or internal link URL contains "${slug}".`,
+      `Create a dedicated ${city} location page (e.g. /locations/${slug}/) and link it from the homepage, menu and footer.`);
+  }
+
+  // Manual checks that automation cannot verify from a crawl.
+  add('Google Business Profile claimed & complete', 'manual',
+    'GBP status cannot be verified from the website crawl.',
+    'Claim/verify the GBP listing; complete categories, services, photos, hours, attributes and description.');
+  add('Reviews & ratings', 'manual',
+    'Review count/rating cannot be verified from the website crawl.',
+    'Ask every happy customer for a Google review and reply to all reviews; aim for steady weekly reviews.');
+  add('Citation / NAP consistency', 'manual',
+    'Directory listings (Yelp, Bing, Apple Maps, industry sites) were not checked.',
+    'Keep name, address and phone identical across major citations; fix duplicates and old addresses.');
+
+  const scored = checks.filter((c) => c.status === 'pass' || c.status === 'fail');
+  const passed = scored.filter((c) => c.status === 'pass').length;
+  const score = scored.length ? clampScore((passed / scored.length) * 100) : 0;
+
+  const issues = checks.map((c) => issue({
+    name: c.name,
+    url: siteUrl,
+    explanation: c.detail,
+    why: 'Local signals (NAP consistency, schema, location content) decide map-pack and "near me" visibility.',
+    solution: c.recommendation,
+    priority: c.status === 'pass' ? 'passed' : c.status === 'fail' ? 'warning' : 'warning',
+    category: 'Local',
+  }));
+
+  return { score, checks, issues };
+}
+
+// ---------------------------------------------------------- competitor compare
+
+function summarizeSite(site) {
+  const crawl = site.crawl || {};
+  const pages = crawl.pages || [];
+  const ok = pages.filter((p) => p.status >= 200 && p.status < 400);
+  const avg = (nums) => (nums.length ? Math.round(nums.reduce((a, b) => a + b, 0) / nums.length) : 0);
+  const servicePages = pages.filter((p) => /service/i.test(p.url)).map((p) => p.url);
+  const locationPages = pages.filter((p) => /(location|areas?-served|service-area|city|cities)/i.test(p.url)).map((p) => p.url);
+  const internalLinks = new Set(pages.flatMap((p) => (p.links && p.links.internal) || []));
+  return {
+    url: site.url,
+    finalUrl: crawl.finalUrl || site.url,
+    pagesCrawled: pages.length,
+    titlesPresent: ok.filter((p) => p.title).length,
+    avgTitleLength: avg(ok.map((p) => p.titleLength || 0)),
+    metaPresent: ok.filter((p) => p.metaDescription).length,
+    avgMetaLength: avg(ok.map((p) => p.metaDescriptionLength || 0)),
+    h1Count: ok.reduce((sum, p) => sum + (p.h1 || []).length, 0),
+    h2Count: ok.reduce((sum, p) => sum + (p.h2 || []).length, 0),
+    h2Topics: [...new Set(ok.flatMap((p) => p.h2 || []))],
+    schemaTypes: [...new Set(pages.flatMap((p) => p.structuredData || []))],
+    hasLocalBusinessSchema: pages.some((p) => p.hasLocalBusinessSchema),
+    servicePages,
+    servicePageCount: servicePages.length,
+    locationPages,
+    locationPageCount: locationPages.length,
+    avgWordCount: avg(ok.map((p) => p.wordCount || 0)),
+    totalWords: ok.reduce((sum, p) => sum + (p.wordCount || 0), 0),
+    internalLinkCount: internalLinks.size,
+    brokenLinkCount: (crawl.brokenLinks || []).length,
+    hasMapsEmbed: pages.some((p) => p.hasMapsEmbed),
+    hasPhoneHint: pages.some((p) => p.hasPhoneHint),
+    hasAddressHint: pages.some((p) => p.hasAddressHint),
+    auditScore: pages.length ? buildAuditReport(crawl).scores.overall : 0,
+  };
+}
+
+const GENERIC_H2 = /^(home|about( us)?|contact( us)?|services?|our services|testimonials?|reviews?|faq|frequently asked questions|gallery|blog|news|menu|get (a )?(quote|started)|why choose us|welcome.*)$/i;
+
+export function compareCompetitors(sites = []) {
+  const summaries = (sites || []).map(summarizeSite);
+  if (summaries.length === 0) {
+    return { mainUrl: '', sites: [], rows: [], missingTopics: [], recommendations: [] };
+  }
+  const main = summaries[0];
+
+  const metricDefs = [
+    ['Overall audit score', (s) => s.auditScore],
+    ['Pages crawled', (s) => s.pagesCrawled],
+    ['Average title length', (s) => s.avgTitleLength],
+    ['Pages with meta description', (s) => s.metaPresent],
+    ['Average meta length', (s) => s.avgMetaLength],
+    ['Total H1 headings', (s) => s.h1Count],
+    ['Total H2 headings', (s) => s.h2Count],
+    ['Schema types', (s) => s.schemaTypes.join(', ') || 'None'],
+    ['LocalBusiness schema', (s) => (s.hasLocalBusinessSchema ? 'Yes' : 'No')],
+    ['Service pages', (s) => s.servicePageCount],
+    ['Location pages', (s) => s.locationPageCount],
+    ['Average words per page', (s) => s.avgWordCount],
+    ['Total content words', (s) => s.totalWords],
+    ['Unique internal links', (s) => s.internalLinkCount],
+    ['Broken links found', (s) => s.brokenLinkCount],
+    ['Google Maps embed', (s) => (s.hasMapsEmbed ? 'Yes' : 'No')],
+  ];
+  const rows = metricDefs.map(([metric, get]) => ({
+    metric,
+    values: summaries.map(get),
+  }));
+
+  // H2 topics competitors cover that the main site does not.
+  const mainTopics = new Set(main.h2Topics.map((t) => normalizeText(t)));
+  const mainTopicText = normalizeText(main.h2Topics.join(' '));
+  const missingTopics = [];
+  const seenMissing = new Set();
+  for (const competitor of summaries.slice(1)) {
+    for (const topic of competitor.h2Topics) {
+      const clean = String(topic).trim();
+      if (clean.length < 4 || clean.length > 80) continue;
+      if (GENERIC_H2.test(clean)) continue;
+      const key = normalizeText(clean);
+      if (!key || seenMissing.has(key) || mainTopics.has(key)) continue;
+      // Skip if the main site already covers most of the topic's words.
+      const words = key.split(' ').filter((w) => w.length > 3);
+      const covered = words.filter((w) => mainTopicText.includes(w)).length;
+      if (words.length > 0 && covered / words.length >= 0.8) continue;
+      seenMissing.add(key);
+      missingTopics.push(clean);
+      if (missingTopics.length >= 30) break;
+    }
+    if (missingTopics.length >= 30) break;
+  }
+
+  const recommendations = [];
+  const best = (get) => Math.max(...summaries.slice(1).map(get), 0);
+  if (summaries.length > 1) {
+    if (!main.hasLocalBusinessSchema && summaries.slice(1).some((s) => s.hasLocalBusinessSchema)) {
+      recommendations.push('Competitors use LocalBusiness schema and you do not — add it with NAP, geo, hours and sameAs links.');
+    }
+    if (main.servicePageCount < best((s) => s.servicePageCount)) {
+      recommendations.push(`Competitors have up to ${best((s) => s.servicePageCount)} service pages vs your ${main.servicePageCount} — create a dedicated page per core service.`);
+    }
+    if (main.locationPageCount < best((s) => s.locationPageCount)) {
+      recommendations.push(`Competitors have up to ${best((s) => s.locationPageCount)} location pages vs your ${main.locationPageCount} — add unique pages for each city/area served.`);
+    }
+    if (main.avgWordCount < best((s) => s.avgWordCount)) {
+      recommendations.push(`Competitor pages average up to ${best((s) => s.avgWordCount)} words vs your ${main.avgWordCount} — expand service/location pages with details, process and FAQs.`);
+    }
+    if (main.internalLinkCount < best((s) => s.internalLinkCount)) {
+      recommendations.push('Competitors interlink far more pages — link services ↔ locations ↔ blog posts with descriptive anchors.');
+    }
+    if (missingTopics.length) {
+      recommendations.push(`Cover topics competitors rank content for that you lack, e.g. "${missingTopics.slice(0, 3).join('", "')}".`);
+    }
+    if (!main.hasMapsEmbed && summaries.slice(1).some((s) => s.hasMapsEmbed)) {
+      recommendations.push('Embed your Google Maps listing on the contact page like competitors do.');
+    }
+  }
+  if (recommendations.length === 0) {
+    recommendations.push('No major structural gaps versus the compared sites were found in this crawl — focus on reviews, GBP activity and fresh content.');
+  }
+
+  return {
+    mainUrl: main.url,
+    sites: summaries.map(({ h2Topics, ...rest }) => rest),
+    rows,
+    missingTopics,
+    recommendations,
+  };
+}

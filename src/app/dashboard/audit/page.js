@@ -1,0 +1,475 @@
+'use client';
+import { useEffect, useMemo, useState } from 'react';
+import Link from 'next/link';
+import Shell from '@/components/Shell';
+import { useAuth, toast, ScoreRing, Empty, Loading, IssueList } from '@/components/ui';
+import { list, add, update, remove, logActivity, getSettings, usageToday } from '@/lib/store';
+
+function fmtDate(iso) {
+  if (!iso) return '—';
+  const d = new Date(iso);
+  return isNaN(d) ? '—' : d.toLocaleString(undefined, { dateStyle: 'medium', timeStyle: 'short' });
+}
+function normalizeUrl(raw) {
+  let u = (raw || '').trim();
+  if (!u) return '';
+  if (!/^https?:\/\//i.test(u)) u = 'https://' + u;
+  return u;
+}
+function trimPage(p) {
+  if (!p || typeof p !== 'object') return { url: String(p || '') };
+  return {
+    url: p.url, title: p.title, status: p.status, wordCount: p.wordCount,
+    metaDescription: p.metaDescription, h1: p.h1, canonical: p.canonical,
+    images: p.images, imagesMissingAlt: p.imagesMissingAlt, issues: p.issues,
+  };
+}
+function statusText(v) {
+  if (v == null) return 'Not checked';
+  if (typeof v === 'boolean') return v ? 'Found' : 'Not found';
+  if (typeof v === 'string') return v;
+  if (typeof v === 'object') {
+    const parts = [];
+    if (v.found != null) parts.push(v.found ? 'Found' : 'Not found');
+    if (v.exists != null) parts.push(v.exists ? 'Found' : 'Not found');
+    if (v.status != null) parts.push('HTTP ' + v.status);
+    if (v.url) parts.push(v.url);
+    if (v.sitemaps?.length) parts.push(v.sitemaps.length + ' sitemap(s) declared');
+    if (v.urls != null) parts.push(v.urls + ' URLs');
+    if (v.urlCount != null) parts.push(v.urlCount + ' URLs');
+    if (v.message) parts.push(v.message);
+    return parts.length ? parts.join(' · ') : JSON.stringify(v).slice(0, 160);
+  }
+  return String(v);
+}
+function statusOk(v) {
+  if (v == null) return null;
+  if (typeof v === 'boolean') return v;
+  if (typeof v === 'object') {
+    if (v.found != null) return !!v.found;
+    if (v.exists != null) return !!v.exists;
+    if (v.status != null) return Number(v.status) >= 200 && Number(v.status) < 400;
+  }
+  return null;
+}
+const ISSUE_STATUSES = ['Pending', 'In Progress', 'Fixed'];
+function issueKey(i) { return (i.name || '') + '|' + (i.url || ''); }
+
+export default function AuditPage() {
+  const user = useAuth();
+  const [settings, setSettings] = useState(null);
+  const [url, setUrl] = useState('');
+  const [limit, setLimit] = useState(10);
+  const [clientId, setClientId] = useState('');
+  const [projectId, setProjectId] = useState('');
+  const [clients, setClients] = useState([]);
+  const [projects, setProjects] = useState([]);
+  const [history, setHistory] = useState([]);
+  const [current, setCurrent] = useState(null);
+  const [running, setRunning] = useState(false);
+  const [compareA, setCompareA] = useState('');
+  const [compareB, setCompareB] = useState('');
+
+  function refresh(uid) {
+    const audits = list('audits', uid).filter((a) => !a.type || a.type === 'website');
+    setHistory(audits);
+    return audits;
+  }
+
+  useEffect(() => {
+    if (!user) return;
+    const s = getSettings();
+    setSettings(s);
+    setLimit(Math.min(50, Math.max(1, s.crawlLimit || 10)));
+    setClients(list('clients', user.id));
+    setProjects(list('projects', user.id));
+    const audits = refresh(user.id);
+    const id = new URLSearchParams(window.location.search).get('id');
+    if (id) {
+      const found = audits.find((a) => a.id === id);
+      if (found) { setCurrent(found); setUrl(found.url || ''); }
+    }
+  }, [user]);
+
+  const trackable = useMemo(
+    () => (current?.issues || []).filter((i) => i.priority === 'critical' || i.priority === 'warning'),
+    [current]
+  );
+  const statusCounts = useMemo(() => {
+    const map = current?.issueStatus || {};
+    const counts = { Pending: 0, 'In Progress': 0, Fixed: 0 };
+    trackable.forEach((i) => { counts[map[issueKey(i)] || 'Pending']++; });
+    return counts;
+  }, [current, trackable]);
+
+  if (!user) return <Loading text="Loading Website SEO Audit…" />;
+
+  const enabled = settings?.toolsEnabled?.audit !== false;
+  const usageLimit = settings?.usageLimitPerDay ?? 100;
+  const clientName = (id) => clients.find((c) => c.id === id)?.name || '';
+  const projectName = (id) => projects.find((p) => p.id === id)?.name || projects.find((p) => p.id === id)?.title || '';
+
+  async function runAudit(e) {
+    e.preventDefault();
+    const target = normalizeUrl(url);
+    if (!target) { toast('Enter a website URL first.', 'error'); return; }
+    try { new URL(target); } catch { toast('That does not look like a valid URL.', 'error'); return; }
+    if (usageToday(user.id) >= usageLimit) {
+      toast('Daily usage limit reached (' + usageLimit + ' audits/day). Try again tomorrow.', 'error');
+      return;
+    }
+    const crawlLimit = Math.min(50, Math.max(1, Number(limit) || 10));
+    setRunning(true);
+    try {
+      const res = await fetch('/api/audit', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({ url: target, limit: crawlLimit }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) throw new Error(data?.error || 'Audit failed. Check the URL and try again.');
+      const r = data.report;
+      const saved = add('audits', {
+        userId: user.id, type: 'website', url: r.url || target,
+        scores: r.scores, issues: r.issues || [], summary: r.summary || {},
+        pages: (r.pages || []).slice(0, 50).map(trimPage),
+        brokenLinks: (r.brokenLinks || []).slice(0, 100),
+        robots: r.robots, sitemap: r.sitemap,
+        clientId: clientId || '', projectId: projectId || '', issueStatus: {},
+      });
+      logActivity(user.id, 'Ran website audit for ' + target + ' (score ' + (r.scores?.overall ?? '—') + ', ' + (r.summary?.pagesCrawled ?? 0) + ' pages)');
+      setCurrent(saved);
+      refresh(user.id);
+      toast('Audit complete — overall score ' + (r.scores?.overall ?? '—') + '/100.');
+      window.scrollTo({ top: 0, behavior: 'smooth' });
+    } catch (err) {
+      toast(err.message || 'Audit failed.', 'error');
+    } finally { setRunning(false); }
+  }
+
+  function viewAudit(a) {
+    setCurrent(a);
+    setUrl(a.url || '');
+    window.scrollTo({ top: 0, behavior: 'smooth' });
+  }
+
+  function deleteAudit(a) {
+    if (!window.confirm('Delete this audit for ' + (a.url || 'this site') + '? This cannot be undone.')) return;
+    remove('audits', a.id);
+    if (current?.id === a.id) setCurrent(null);
+    if (compareA === a.id) setCompareA('');
+    if (compareB === a.id) setCompareB('');
+    refresh(user.id);
+    logActivity(user.id, 'Deleted website audit for ' + (a.url || ''));
+    toast('Audit deleted.');
+  }
+
+  function setIssueStatus(issue, status) {
+    if (!current?.id) return;
+    const issueStatus = { ...(current.issueStatus || {}), [issueKey(issue)]: status };
+    const updated = update('audits', current.id, { issueStatus });
+    setCurrent(updated || { ...current, issueStatus });
+    refresh(user.id);
+    toast('Issue marked as ' + status + '.');
+  }
+
+  const aA = history.find((a) => a.id === compareA);
+  const aB = history.find((a) => a.id === compareB);
+  const compareRows = aA && aB ? [
+    ['Overall score', aA.scores?.overall, aB.scores?.overall, true],
+    ['Technical', aA.scores?.technical, aB.scores?.technical, true],
+    ['On-page', aA.scores?.onPage, aB.scores?.onPage, true],
+    ['Content', aA.scores?.content, aB.scores?.content, true],
+    ['Local', aA.scores?.local, aB.scores?.local, true],
+    ['Critical issues', aA.summary?.critical, aB.summary?.critical, false],
+    ['Warnings', aA.summary?.warning, aB.summary?.warning, false],
+    ['Passed checks', aA.summary?.passed, aB.summary?.passed, true],
+    ['Pages crawled', aA.summary?.pagesCrawled, aB.summary?.pagesCrawled, true],
+  ] : [];
+
+  const brokenLinks = current?.brokenLinks || [];
+  const pages = current?.pages || [];
+
+  return (
+    <Shell user={user} title="Website SEO Audit">
+      {!enabled && (
+        <Empty title="This tool is disabled" hint="The Website SEO Audit tool has been disabled by the administrator in platform settings."
+          action={<Link href="/dashboard" className="btn" style={{ textDecoration: 'none' }}>Back to dashboard</Link>} />
+      )}
+
+      {enabled && (
+        <>
+          {/* Run form */}
+          <form onSubmit={runAudit} className="card fade" style={{ padding: 24, marginBottom: 20 }}>
+            <h2 style={{ fontWeight: 900, fontSize: 18, color: '#07142e' }}>Audit a website</h2>
+            <p style={{ color: '#5b6f92', fontSize: 13.5, margin: '5px 0 18px' }}>
+              Crawls real pages and scores technical, on-page, content and local SEO. Audits used today: {usageToday(user.id)} / {usageLimit}.
+            </p>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: 14 }}>
+              <div style={{ gridColumn: 'span 2' }}>
+                <label className="lbl" htmlFor="url">Website URL</label>
+                <input id="url" className="inp" placeholder="https://example.com" value={url}
+                  onChange={(e) => setUrl(e.target.value)} disabled={running} required />
+              </div>
+              <div>
+                <label className="lbl" htmlFor="limit">Crawl limit (pages, max 50)</label>
+                <input id="limit" className="inp" type="number" min="1" max="50" value={limit}
+                  onChange={(e) => setLimit(e.target.value)} disabled={running} />
+              </div>
+              <div>
+                <label className="lbl" htmlFor="client">Client (optional)</label>
+                <select id="client" className="inp" value={clientId} onChange={(e) => setClientId(e.target.value)} disabled={running}>
+                  <option value="">No client</option>
+                  {clients.map((c) => <option key={c.id} value={c.id}>{c.name || c.businessName || c.email || c.id}</option>)}
+                </select>
+              </div>
+              <div>
+                <label className="lbl" htmlFor="project">Project (optional)</label>
+                <select id="project" className="inp" value={projectId} onChange={(e) => setProjectId(e.target.value)} disabled={running}>
+                  <option value="">No project</option>
+                  {projects.map((p) => <option key={p.id} value={p.id}>{p.name || p.title || p.website || p.id}</option>)}
+                </select>
+              </div>
+            </div>
+            {clients.length === 0 && projects.length === 0 && (
+              <p style={{ fontSize: 13, color: '#5b6f92', marginTop: 12 }}>
+                Tip: add clients and projects in <Link href="/dashboard/projects" style={{ color: '#2563eb', fontWeight: 700 }}>Clients &amp; Projects</Link> to attach audits to them.
+              </p>
+            )}
+            <button type="submit" className="btn" disabled={running} style={{ marginTop: 18, padding: '12px 28px', fontSize: 15 }}>
+              {running ? <><span className="spin" /> Crawling &amp; auditing…</> : 'Run audit'}
+            </button>
+            {running && <Loading text={'Crawling up to ' + Math.min(50, Math.max(1, Number(limit) || 10)) + ' pages — larger sites take longer…'} />}
+          </form>
+
+          {/* Results */}
+          {current && (
+            <div className="fade">
+              <div className="card" style={{ padding: 24, marginBottom: 16 }}>
+                <div style={{ display: 'flex', gap: 12, flexWrap: 'wrap', alignItems: 'flex-start' }}>
+                  <div style={{ flex: '1 1 300px' }}>
+                    <h2 style={{ fontWeight: 900, fontSize: 18, color: '#07142e', wordBreak: 'break-all' }}>{current.url}</h2>
+                    <p style={{ color: '#5b6f92', fontSize: 13, marginTop: 4 }}>
+                      Audited {fmtDate(current.createdAt)}
+                      {current.clientId && clientName(current.clientId) ? ' · Client: ' + clientName(current.clientId) : ''}
+                      {current.projectId && projectName(current.projectId) ? ' · Project: ' + projectName(current.projectId) : ''}
+                    </p>
+                    <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
+                      <span className="badge b-crit">{current.summary?.critical ?? 0} critical</span>
+                      <span className="badge b-warn">{current.summary?.warning ?? 0} warnings</span>
+                      <span className="badge b-pass">{current.summary?.passed ?? 0} passed</span>
+                      <span className="badge b-info">{current.summary?.pagesCrawled ?? pages.length} pages crawled</span>
+                      <span className="badge b-gray">{brokenLinks.length} broken links</span>
+                    </div>
+                  </div>
+                  <Link href="/dashboard/reports" className="btn-ghost" style={{ textDecoration: 'none' }}>Create PDF report</Link>
+                </div>
+                <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', justifyContent: 'space-around', marginTop: 24 }}>
+                  <ScoreRing score={current.scores?.overall} label="Overall" size={124} />
+                  <ScoreRing score={current.scores?.technical} label="Technical" />
+                  <ScoreRing score={current.scores?.onPage} label="On-Page" />
+                  <ScoreRing score={current.scores?.content} label="Content" />
+                  <ScoreRing score={current.scores?.local} label="Local" />
+                </div>
+                <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: 14, marginTop: 22 }}>
+                  {[['robots.txt', current.robots], ['XML sitemap', current.sitemap]].map(([label, v]) => {
+                    const ok = statusOk(v);
+                    return (
+                      <div key={label} style={{ background: '#f7faff', border: '1px solid #e3eaf6', borderRadius: 12, padding: 16 }}>
+                        <div style={{ display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+                          <strong style={{ color: '#07142e' }}>{label}</strong>
+                          <span className={'badge ' + (ok === true ? 'b-pass' : ok === false ? 'b-crit' : 'b-gray')}>
+                            {ok === true ? 'OK' : ok === false ? 'Problem' : 'Not checked'}
+                          </span>
+                        </div>
+                        <div style={{ fontSize: 13, color: '#5b6f92', marginTop: 8, wordBreak: 'break-all', lineHeight: 1.6 }}>{statusText(v)}</div>
+                      </div>
+                    );
+                  })}
+                </div>
+              </div>
+
+              {/* Issue tracking */}
+              {trackable.length > 0 && (
+                <div className="card" style={{ padding: 24, marginBottom: 16 }}>
+                  <h3 style={{ fontWeight: 900, fontSize: 16, color: '#07142e' }}>Fix tracking</h3>
+                  <p style={{ color: '#5b6f92', fontSize: 13.5, margin: '5px 0 14px' }}>
+                    Mark each critical/warning issue as you work on it — status is saved on this audit.
+                  </p>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginBottom: 16 }}>
+                    <span className="badge b-gray">{statusCounts.Pending} pending</span>
+                    <span className="badge b-warn">{statusCounts['In Progress']} in progress</span>
+                    <span className="badge b-pass">{statusCounts.Fixed} fixed</span>
+                    <span className="badge b-info">{trackable.length ? Math.round(statusCounts.Fixed / trackable.length * 100) : 0}% fixed</span>
+                  </div>
+                  <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+                    {trackable.map((issue, idx) => {
+                      const status = (current.issueStatus || {})[issueKey(issue)] || 'Pending';
+                      return (
+                        <div key={idx} style={{ display: 'flex', gap: 12, alignItems: 'center', flexWrap: 'wrap', border: '1px solid #eef2fa', borderRadius: 12, padding: '12px 14px' }}>
+                          <span className={'badge ' + (issue.priority === 'critical' ? 'b-crit' : 'b-warn')}>{issue.priority.toUpperCase()}</span>
+                          <div style={{ flex: '1 1 260px' }}>
+                            <div style={{ fontWeight: 700, fontSize: 14, color: '#0f1f3d' }}>{issue.name}</div>
+                            {issue.url && <div style={{ fontSize: 12.5, color: '#2563eb', wordBreak: 'break-all' }}>{issue.url}</div>}
+                          </div>
+                          <select className="inp" style={{ width: 'auto', minWidth: 150 }} value={status}
+                            onChange={(e) => setIssueStatus(issue, e.target.value)} aria-label={'Status for ' + issue.name}>
+                            {ISSUE_STATUSES.map((s) => <option key={s} value={s}>{s}</option>)}
+                          </select>
+                        </div>
+                      );
+                    })}
+                  </div>
+                </div>
+              )}
+
+              {/* Issues */}
+              <div className="card" style={{ padding: 24, marginBottom: 16 }}>
+                <h3 style={{ fontWeight: 900, fontSize: 16, color: '#07142e', marginBottom: 16 }}>Issues &amp; checks</h3>
+                <IssueList issues={current.issues || []} />
+              </div>
+
+              {/* Pages */}
+              <div className="card" style={{ padding: 24, marginBottom: 16, overflowX: 'auto' }}>
+                <h3 style={{ fontWeight: 900, fontSize: 16, color: '#07142e', marginBottom: 8 }}>Crawled pages ({pages.length})</h3>
+                {pages.length === 0 ? (
+                  <Empty title="No page data stored" hint="This audit has no stored page list." />
+                ) : (
+                  <table>
+                    <thead><tr><th>URL</th><th>Title</th><th>Status</th><th>Words</th><th>Issues</th></tr></thead>
+                    <tbody>
+                      {pages.map((p, idx) => {
+                        const hints = Array.isArray(p.issues) ? p.issues : p.issues ? [p.issues] : [];
+                        const matched = (current.issues || []).filter((i) => i.url && i.url === p.url && i.priority !== 'passed').length;
+                        return (
+                          <tr key={idx}>
+                            <td style={{ wordBreak: 'break-all', color: '#2563eb', maxWidth: 340 }}>{p.url || '—'}</td>
+                            <td style={{ maxWidth: 300 }}>{p.title || <span className="badge b-crit">Missing title</span>}</td>
+                            <td>{p.status != null
+                              ? <span className={'badge ' + (Number(p.status) >= 200 && Number(p.status) < 300 ? 'b-pass' : Number(p.status) < 400 ? 'b-warn' : 'b-crit')}>{p.status}</span>
+                              : '—'}</td>
+                            <td>{p.wordCount != null ? p.wordCount : '—'}</td>
+                            <td style={{ maxWidth: 260 }}>
+                              {hints.length ? hints.map((h, i) => <span key={i} className="badge b-warn" style={{ margin: '0 4px 4px 0' }}>{typeof h === 'string' ? h : h.name || 'Issue'}</span>)
+                                : matched ? <span className="badge b-warn">{matched} issue{matched > 1 ? 's' : ''}</span>
+                                : <span className="badge b-pass">None flagged</span>}
+                            </td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+
+              {/* Broken links */}
+              <div className="card" style={{ padding: 24, marginBottom: 20, overflowX: 'auto' }}>
+                <h3 style={{ fontWeight: 900, fontSize: 16, color: '#07142e', marginBottom: 8 }}>Broken links ({brokenLinks.length})</h3>
+                {brokenLinks.length === 0 ? (
+                  <p style={{ fontSize: 14 }}><span className="badge b-pass">None found</span>{' '}
+                    <span style={{ color: '#5b6f92' }}>No broken links were detected on the crawled pages.</span></p>
+                ) : (
+                  <table>
+                    <thead><tr><th>Broken URL</th><th>Found on</th><th>Status</th></tr></thead>
+                    <tbody>
+                      {brokenLinks.map((b, idx) => {
+                        const obj = b && typeof b === 'object' ? b : { url: b };
+                        return (
+                          <tr key={idx}>
+                            <td style={{ wordBreak: 'break-all', color: '#b91c1c', maxWidth: 380 }}>{obj.url || obj.href || '—'}</td>
+                            <td style={{ wordBreak: 'break-all', maxWidth: 320 }}>{obj.from || obj.source || obj.page || '—'}</td>
+                            <td>{obj.status != null ? <span className="badge b-crit">{obj.status}</span> : '—'}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+            </div>
+          )}
+
+          {/* Compare */}
+          {history.length >= 2 && (
+            <div className="card fade" style={{ padding: 24, marginBottom: 16 }}>
+              <h3 style={{ fontWeight: 900, fontSize: 16, color: '#07142e' }}>Compare two audits</h3>
+              <p style={{ color: '#5b6f92', fontSize: 13.5, margin: '5px 0 16px' }}>Pick an older audit (A) and a newer one (B) to see score and issue changes.</p>
+              <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: 14 }}>
+                {[['Audit A (before)', compareA, setCompareA], ['Audit B (after)', compareB, setCompareB]].map(([label, value, setter]) => (
+                  <div key={label}>
+                    <label className="lbl">{label}</label>
+                    <select className="inp" value={value} onChange={(e) => setter(e.target.value)}>
+                      <option value="">Select an audit…</option>
+                      {history.map((a) => (
+                        <option key={a.id} value={a.id}>
+                          {(a.url || 'Audit')} — {fmtDate(a.createdAt)} — score {a.scores?.overall ?? '—'}
+                        </option>
+                      ))}
+                    </select>
+                  </div>
+                ))}
+              </div>
+              {aA && aB && aA.id !== aB.id && (
+                <div style={{ overflowX: 'auto', marginTop: 18 }}>
+                  <table>
+                    <thead><tr><th>Metric</th><th>A · {fmtDate(aA.createdAt)}</th><th>B · {fmtDate(aB.createdAt)}</th><th>Change</th></tr></thead>
+                    <tbody>
+                      {compareRows.map(([label, va, vb, higherBetter]) => {
+                        const delta = va != null && vb != null ? Number(vb) - Number(va) : null;
+                        const good = delta == null || delta === 0 ? null : higherBetter ? delta > 0 : delta < 0;
+                        return (
+                          <tr key={label}>
+                            <td style={{ fontWeight: 700 }}>{label}</td>
+                            <td>{va ?? '—'}</td>
+                            <td>{vb ?? '—'}</td>
+                            <td>{delta == null ? '—' : (
+                              <span className={'badge ' + (good === null ? 'b-gray' : good ? 'b-pass' : 'b-crit')}>
+                                {delta > 0 ? '+' : ''}{delta}
+                              </span>
+                            )}</td>
+                          </tr>
+                        );
+                      })}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+              {aA && aB && aA.id === aB.id && (
+                <p style={{ fontSize: 13.5, color: '#92400e', marginTop: 14 }}>Select two different audits to compare.</p>
+              )}
+            </div>
+          )}
+
+          {/* History */}
+          <div className="card fade" style={{ padding: 24, overflowX: 'auto' }}>
+            <h3 style={{ fontWeight: 900, fontSize: 16, color: '#07142e', marginBottom: 8 }}>Audit history</h3>
+            {history.length === 0 ? (
+              <Empty title="No website audits yet" hint="Run your first audit above — results are saved here automatically." />
+            ) : (
+              <table>
+                <thead><tr><th>Date</th><th>Website</th><th>Client / Project</th><th>Score</th><th>Critical</th><th>Pages</th><th></th></tr></thead>
+                <tbody>
+                  {history.map((a) => (
+                    <tr key={a.id} style={current?.id === a.id ? { background: '#eff6ff' } : undefined}>
+                      <td style={{ whiteSpace: 'nowrap', color: '#5b6f92' }}>{fmtDate(a.createdAt)}</td>
+                      <td style={{ wordBreak: 'break-all', fontWeight: 600, maxWidth: 320 }}>{a.url || '—'}</td>
+                      <td>{[clientName(a.clientId), projectName(a.projectId)].filter(Boolean).join(' · ') || '—'}</td>
+                      <td>{a.scores?.overall != null
+                        ? <span className={'badge ' + (a.scores.overall >= 80 ? 'b-pass' : a.scores.overall >= 55 ? 'b-warn' : 'b-crit')}>{a.scores.overall}/100</span>
+                        : '—'}</td>
+                      <td>{(a.summary?.critical ?? 0) > 0 ? <span className="badge b-crit">{a.summary.critical}</span> : <span className="badge b-pass">0</span>}</td>
+                      <td>{a.summary?.pagesCrawled ?? (a.pages || []).length}</td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        <button className="btn-ghost" style={{ padding: '6px 14px', marginRight: 8 }} onClick={() => viewAudit(a)}>View</button>
+                        <button className="btn-danger" style={{ padding: '7px 14px' }} onClick={() => deleteAudit(a)}>Delete</button>
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            )}
+          </div>
+        </>
+      )}
+    </Shell>
+  );
+}

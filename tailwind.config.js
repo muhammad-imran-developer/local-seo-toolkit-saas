@@ -1,0 +1,1 @@
+module.exports={content:['./src/**/*.{js,jsx}'],theme:{extend:{colors:{navy:{900:'#07142e',800:'#0a1f45',700:'#0f2c5f'},brand:{50:'#eff6ff',100:'#dbeafe',500:'#2563eb',600:'#1d4ed8',700:'#1e40af'}} ,boxShadow:{card:'0 1px 3px rgba(7,20,46,.08),0 8px 24px rgba(7,20,46,.06)'}}},plugins:[]};
