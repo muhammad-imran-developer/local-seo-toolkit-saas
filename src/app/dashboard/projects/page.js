@@ -3,11 +3,12 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Shell from '@/components/Shell';
 import { Globe } from 'lucide-react';
-import { useAuth, toast, Empty, Loading } from '@/components/ui';
+import { useAuth, toast, Empty, Loading, ConfirmDialog } from '@/components/ui';
+import { resolveDisplayTitle } from '@/lib/seo/issue-labels.mjs';
+import { auditScore } from '@/lib/report-scores.mjs';
 import { list, add, update, remove, logActivity } from '@/lib/store';
 
 const auditUrl = (a) => a.url || a.report?.url || a.websiteUrl || '—';
-const auditScore = (a) => a.score ?? a.report?.score ?? a.report?.scores?.overall ?? null;
 const auditIssues = (a) => a.issues || a.report?.issues || [];
 const STATUSES = ['Pending', 'In Progress', 'Fixed'];
 
@@ -25,6 +26,7 @@ export default function ProjectsPage() {
   const [editProject, setEditProject] = useState(null);
   const [siteProject, setSiteProject] = useState('');
   const [siteForm, setSiteForm] = useState({ name: '', url: '' });
+  const [confirmState, setConfirmState] = useState(null);
 
   const refresh = () => {
     if (!user) return;
@@ -40,14 +42,25 @@ export default function ProjectsPage() {
     else { add('clients', { userId: user.id, ...clientForm }); logActivity(user.id, `Added client ${clientForm.name}`); toast('Client added.'); }
     setClientForm({ name: '', company: '', email: '', phone: '', website: '', address: '', city: '', notes: '' }); setEditClient(null); refresh();
   };
-  const deleteClient = (c) => {
-    if (!confirm(`Delete client "${c.name}"? Their projects stay but become unassigned.`)) return;
-    projects.filter(p => p.clientId === c.id).forEach(p => update('projects', p.id, { clientId: '' }));
-    remove('clients', c.id); refresh(); toast('Client deleted.');
-  };
+  const deleteClient = (c) => setConfirmState({
+    title: `Delete client "${c.name}"?`,
+    message: 'Their projects stay but become unassigned. This cannot be undone.',
+    confirmLabel: 'Delete client',
+    onConfirm: () => {
+      projects.filter(p => p.clientId === c.id).forEach(p => update('projects', p.id, { clientId: '' }));
+      remove('clients', c.id); refresh(); toast('Client deleted.');
+    },
+  });
   const saveProject = () => {
     if (!projectForm.name.trim()) return toast('Project name is required.', 'error');
-    if (editProject) { update('projects', editProject, projectForm); toast('Project updated.'); }
+    if (editProject) {
+      const old = projects.find(p => p.id === editProject);
+      update('projects', editProject, projectForm);
+      if (old && old.name !== projectForm.name)
+        websites.filter(w => w.projectId === editProject && w.name === old.name)
+          .forEach(w => update('websites', w.id, { name: projectForm.name }));
+      toast('Project updated.');
+    }
     else {
       const p = add('projects', { userId: user.id, ...projectForm });
       if (projectForm.websiteUrl.trim())
@@ -56,11 +69,15 @@ export default function ProjectsPage() {
     }
     setProjectForm({ name: '', clientId: '', websiteUrl: '', status: 'Active' }); setEditProject(null); refresh();
   };
-  const deleteProject = (p) => {
-    if (!confirm(`Delete project "${p.name}" and its website entries? Audits are kept.`)) return;
-    websites.filter(w => w.projectId === p.id).forEach(w => remove('websites', w.id));
-    remove('projects', p.id); refresh(); toast('Project deleted.');
-  };
+  const deleteProject = (p) => setConfirmState({
+    title: `Delete project "${p.name}"?`,
+    message: 'The project and its website entries will be deleted from your account and the cloud. Audits are kept. This cannot be undone.',
+    confirmLabel: 'Delete project',
+    onConfirm: () => {
+      websites.filter(w => w.projectId === p.id).forEach(w => remove('websites', w.id));
+      remove('projects', p.id); refresh(); toast('Project deleted.');
+    },
+  });
   const addWebsite = () => {
     const pid = siteProject || projects[0]?.id;
     if (!pid) return toast('Create a project first.', 'error');
@@ -176,7 +193,7 @@ export default function ProjectsPage() {
                   </div>
                   {websites.filter(w => w.projectId === p.id).map(w => (
                     <div key={w.id} style={{ display: 'flex', gap: 10, alignItems: 'center', marginTop: 8, marginLeft: 14, fontSize: 14 }}>
-                      <span style={{ flex: 1, wordBreak: 'break-all' }}><Globe size={15} style={{display:'inline',verticalAlign:'-2px',color:'#2563eb'}} /> {w.name && w.name !== w.url ? `${w.name} — ` : ''}<span style={{ color: '#2563eb' }}>{w.url}</span></span>
+                      <span style={{ flex: 1, wordBreak: 'break-all' }}><Globe size={15} style={{display:'inline',verticalAlign:'-2px',color:'#2563eb'}} /> {w.name && w.name !== w.url && w.name !== p.name ? `${w.name} — ` : ''}<span style={{ color: '#2563eb' }}>{w.url}</span></span>
                       <button className="btn-danger" style={{ padding: '4px 10px' }}
                         onClick={() => { remove('websites', w.id); refresh(); toast('Website removed.'); }}>Remove</button>
                     </div>))}
@@ -259,7 +276,7 @@ export default function ProjectsPage() {
             <tbody>{tracked.map(({ audit, issue, key }) => (
               <tr key={audit.id + key}>
                 <td><span className={`badge ${issue.priority === 'critical' ? 'b-crit' : 'b-warn'}`}>{issue.priority.toUpperCase()}</span></td>
-                <td><div style={{ fontWeight: 700 }}>{issue.name}</div>
+                <td><div style={{ fontWeight: 700 }}>{resolveDisplayTitle(issue)}</div>
                   {issue.solution && <div style={{ fontSize: 13, color: '#166534' }}>Fix: {issue.solution}</div>}</td>
                 <td style={{ wordBreak: 'break-all' }}>{issue.url || auditUrl(audit)}</td>
                 <td><select className="inp" style={{ width: 150 }} value={audit.issueStatus?.[key] || 'Pending'}
@@ -267,6 +284,7 @@ export default function ProjectsPage() {
                   {STATUSES.map(s => <option key={s}>{s}</option>)}</select></td>
               </tr>))}
             </tbody></table></div>}
+      <ConfirmDialog state={confirmState} onClose={() => setConfirmState(null)} />
     </Shell>
   );
 }

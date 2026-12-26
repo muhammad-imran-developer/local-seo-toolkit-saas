@@ -1,7 +1,7 @@
 'use client';
 import { useEffect, useState, useCallback } from 'react';
 import { useRouter } from 'next/navigation';
-import { Inbox, MapPin } from 'lucide-react';
+import { Inbox, MapPin, Trash2, X } from 'lucide-react';
 import { restoreSession, isSupabaseConfigured } from '@/lib/store';
 import { resolveDisplayTitle } from '@/lib/seo/issue-labels.mjs';
 
@@ -130,4 +130,39 @@ export function BarChart({ data, height = 160 }) {
       <div style={{fontSize:10,color:'var(--muted)',marginTop:5,overflow:'hidden',textOverflow:'ellipsis',whiteSpace:'nowrap'}}>{d.label}</div>
     </div>)}
   </div>;
+}
+
+// In-app confirmation dialog (native confirm() is unreliable/blocked in
+// some browser contexts, which silently cancelled deletes).
+// state: { title, message, confirmLabel, onConfirm } | null
+export function ConfirmDialog({ state, onClose }) {
+  useEffect(() => {
+    if (!state) return;
+    const onKey = (e) => { if (e.key === 'Escape') onClose(); };
+    window.addEventListener('keydown', onKey);
+    return () => window.removeEventListener('keydown', onKey);
+  }, [state, onClose]);
+  if (!state) return null;
+  return (
+    <div role="dialog" aria-modal="true" aria-label={state.title}
+      style={{position:'fixed',inset:0,zIndex:100,background:'rgba(17,24,39,.55)',display:'grid',placeItems:'center',padding:16}}
+      onClick={onClose}>
+      <div className="card fade" style={{maxWidth:420,width:'100%',padding:24}} onClick={(e) => e.stopPropagation()}>
+        <div style={{display:'flex',alignItems:'flex-start',gap:12}}>
+          <span style={{display:'grid',placeItems:'center',width:40,height:40,borderRadius:10,background:'#fef2f2',color:'#dc2626',flexShrink:0}}><Trash2 size={20} /></span>
+          <div style={{flex:1}}>
+            <h3 style={{fontWeight:700,fontSize:16,margin:'2px 0 6px'}}>{state.title}</h3>
+            <p style={{fontSize:14,color:'var(--muted)',lineHeight:1.5}}>{state.message}</p>
+          </div>
+          <button className="btn-ghost" style={{padding:'6px 8px'}} onClick={onClose} aria-label="Cancel"><X size={16} /></button>
+        </div>
+        <div style={{display:'flex',gap:10,justifyContent:'flex-end',marginTop:20}}>
+          <button className="btn-ghost" onClick={onClose}>Cancel</button>
+          <button className="btn-danger" autoFocus
+            onClick={() => { const fn = state.onConfirm; onClose(); fn && fn(); }}>
+            {state.confirmLabel || 'Delete'}</button>
+        </div>
+      </div>
+    </div>
+  );
 }

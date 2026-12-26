@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Shell from '@/components/Shell';
-import { useAuth, toast, ScoreRing, Empty, Loading, IssueList } from '@/components/ui';
+import { useAuth, toast, ScoreRing, Empty, Loading, IssueList, ConfirmDialog } from '@/components/ui';
 import { list, add, update, remove, logActivity, getSettings, usageToday } from '@/lib/store';
 
 function fmtDate(iso) {
@@ -49,6 +49,7 @@ const EMPTY_FORM = {
 export default function LocalAuditPage() {
   const user = useAuth();
   const [settings, setSettings] = useState(null);
+  const [confirmState, setConfirmState] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [profiles, setProfiles] = useState([]);
   const [history, setHistory] = useState([]);
@@ -148,12 +149,13 @@ export default function LocalAuditPage() {
   }
 
   function deleteAudit(a) {
-    if (!window.confirm('Delete this local audit for ' + (a.businessName || a.url || 'this business') + '?')) return;
+    setConfirmState({ title: 'Delete this audit?', message: 'Delete this local audit for ' + (a.businessName || a.url || 'this business') + '?' + ' This cannot be undone.', confirmLabel: 'Delete audit', onConfirm: () => {
     remove('audits', a.id);
     if (current?.id === a.id) setCurrent(null);
     refresh(user.id);
     logActivity(user.id, 'Deleted local audit for ' + (a.businessName || a.url || ''));
     toast('Audit deleted.');
+    } });
   }
 
   const checks = current?.checks || [];
@@ -338,6 +340,7 @@ export default function LocalAuditPage() {
           </div>
         </>
       )}
+      <ConfirmDialog state={confirmState} onClose={() => setConfirmState(null)} />
     </Shell>
   );
 }

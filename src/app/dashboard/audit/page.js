@@ -2,7 +2,7 @@
 import { useEffect, useMemo, useState } from 'react';
 import Link from 'next/link';
 import Shell from '@/components/Shell';
-import { useAuth, toast, ScoreRing, Empty, Loading, IssueList } from '@/components/ui';
+import { useAuth, toast, ScoreRing, Empty, Loading, IssueList, ConfirmDialog } from '@/components/ui';
 import { list, add, update, remove, logActivity, getSettings, usageToday } from '@/lib/store';
 import { compareAudits } from '@/lib/audit-compare.mjs';
 import { crawlCoverage, unverifiedLinksOf, verifiedBrokenLinks, downloadIssuesCsv } from '@/lib/reporting-exports.mjs';
@@ -60,6 +60,7 @@ function issueKey(i) { return (i.name || '') + '|' + (i.url || ''); }
 export default function AuditPage() {
   const user = useAuth();
   const [settings, setSettings] = useState(null);
+  const [confirmState, setConfirmState] = useState(null);
   const [url, setUrl] = useState('');
   const [limit, setLimit] = useState(10);
   const [clientId, setClientId] = useState('');
@@ -157,7 +158,7 @@ export default function AuditPage() {
   }
 
   function deleteAudit(a) {
-    if (!window.confirm('Delete this audit for ' + (a.url || 'this site') + '? This cannot be undone.')) return;
+    setConfirmState({ title: 'Delete this audit?', message: 'Delete this audit for ' + (a.url || 'this site') + '? This cannot be undone.', confirmLabel: 'Delete audit', onConfirm: () => {
     remove('audits', a.id);
     if (current?.id === a.id) setCurrent(null);
     if (compareA === a.id) setCompareA('');
@@ -165,6 +166,7 @@ export default function AuditPage() {
     refresh(user.id);
     logActivity(user.id, 'Deleted website audit for ' + (a.url || ''));
     toast('Audit deleted.');
+    } });
   }
 
   function setIssueStatus(issue, status) {
@@ -595,6 +597,7 @@ export default function AuditPage() {
           </div>
         </>
       )}
+      <ConfirmDialog state={confirmState} onClose={() => setConfirmState(null)} />
     </Shell>
   );
 }

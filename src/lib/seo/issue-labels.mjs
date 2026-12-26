@@ -78,11 +78,15 @@ export const CHECK_LABELS = {
   }),
   'local-phone-nap': L('Phone number matches GBP (NAP)', 'Phone number missing or does not match GBP (NAP)', {
     notTested: 'Phone number on website (NAP) — not tested', manual: 'Phone number on website (NAP) — manual check',
-    legacy: ['Phone number on website (NAP)'],
+    legacy: ['Phone number on website (NAP)', 'Phone number in page text (NAP)'],
   }),
   'local-address-nap': L('Address found on website (NAP)', 'Address not found on website (NAP)', {
     notTested: 'Address on website (NAP) — not tested', manual: 'Address on website (NAP) — manual check',
     legacy: ['Address on website (NAP)'],
+  }),
+  'local-city-h1': L('City present in H1', 'City missing from H1', {
+    warning: 'City missing from H1 on most pages',
+    notTested: 'City in H1 — not tested',
   }),
   'local-city-mentioned': L('City mentioned on website', 'City not mentioned on website', {
     notTested: 'City mentioned on website — not tested', manual: 'City mentioned on website — manual check',

@@ -2,7 +2,7 @@
 import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import Shell from '@/components/Shell';
-import { useAuth, toast, ScoreRing, Empty, Loading } from '@/components/ui';
+import { useAuth, toast, ScoreRing, Empty, Loading, ConfirmDialog } from '@/components/ui';
 import { list, add, remove, logActivity, getSettings, usageToday } from '@/lib/store';
 import { gbpChecklistScore } from '@/lib/content';
 
@@ -35,6 +35,7 @@ const EMPTY_FORM = {
 export default function GbpAuditPage() {
   const user = useAuth();
   const [settings, setSettings] = useState(null);
+  const [confirmState, setConfirmState] = useState(null);
   const [form, setForm] = useState(EMPTY_FORM);
   const [history, setHistory] = useState([]);
   const [current, setCurrent] = useState(null);
@@ -132,12 +133,13 @@ export default function GbpAuditPage() {
   }
 
   function deleteAudit(a) {
-    if (!window.confirm('Delete this GBP audit for ' + (a.businessName || 'this business') + '?')) return;
+    setConfirmState({ title: 'Delete this audit?', message: 'Delete this GBP audit for ' + (a.businessName || 'this business') + '?' + ' This cannot be undone.', confirmLabel: 'Delete audit', onConfirm: () => {
     remove('audits', a.id);
     if (current?.id === a.id) setCurrent(null);
     refresh(user.id);
     logActivity(user.id, 'Deleted GBP audit for ' + (a.businessName || ''));
     toast('Audit deleted.');
+    } });
   }
 
   const checks = current?.checks || [];
@@ -344,6 +346,7 @@ export default function GbpAuditPage() {
           </div>
         </>
       )}
+      <ConfirmDialog state={confirmState} onClose={() => setConfirmState(null)} />
     </Shell>
   );
 }
