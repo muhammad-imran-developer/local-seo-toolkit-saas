@@ -3,6 +3,7 @@
 // Issue titles come from the centralized label registry (issue-labels.mjs):
 // passed = positive wording, failed = problem wording, not-tested = neutral.
 import { labelsForName, titleForOutcome } from './issue-labels.mjs';
+import { buildScorecard } from '../scorecard.mjs';
 
 const clampScore = (n) => Math.max(0, Math.min(100, Math.round(n)));
 
@@ -53,6 +54,11 @@ function trimPage(page) {
       total: page.images ? page.images.total : 0,
       missingAlt: page.images ? (page.images.missingAlt || []).slice(0, 20) : [],
       emptyAlt: page.images ? page.images.emptyAlt : 0,
+      modernFormatCount: page.images ? page.images.modernFormatCount : undefined,
+      rasterCount: page.images ? page.images.rasterCount : undefined,
+      lazyCount: page.images ? page.images.lazyCount : undefined,
+      dimensionsCount: page.images ? page.images.dimensionsCount : undefined,
+      genericFilenameCount: page.images ? page.images.genericFilenameCount : undefined,
     },
     links: {
       internal: page.links ? (page.links.internal || []).slice(0, 50) : [],
@@ -110,6 +116,8 @@ export function buildAuditReport(crawl, opts = {}) {
       startUrl,
       finalUrl: (crawl && crawl.finalUrl) || startUrl,
       generatedAt: new Date().toISOString(),
+      auditInputs: { targetKeyword: opts.targetKeyword || '', brandName: opts.brandName || '' },
+      scorecard: buildScorecard({ issues, manualData: opts.manualData || null }),
       crawlMeta: {
         partial: false, partialReasons: [], queueRemaining: (crawl && crawl.queueRemaining) || 0,
         queuedUrls: (crawl && crawl.queuedUrls) || [], pagesCrawled: 0,
@@ -995,6 +1003,600 @@ export function buildAuditReport(crawl, opts = {}) {
     solution: 'Create a unique page for each core service and each main city/area served, linked from the menu and homepage.',
   });
 
+
+  // ============================================================ Phase 1
+  // Master SEO Audit checks (2026-12-26). Modest weights inside existing
+  // buckets; overall formula unchanged. Anything that cannot run is
+  // Not Tested and adds no points to either side. Weights:
+  // onPage: title=H1 3, brand 3, keyword title/H1/first100 3+3+3,
+  //   multi-meta 3, images generic 3 / oversized 4 / modern 3 / lazy 2 /
+  //   dimensions 3, schema inventory 4.
+  // technical: url uppercase 2, query params 2, crawl depth 3,
+  //   sitemap noindex/redirect 4, image sitemap 2, redirect types 3,
+  //   mixed content 4, analytics 3, SSL 4.
+  // content: keyword URL 2, generic anchors 3, excessive links 3,
+  //   nofollow counts 2, sitemap orphans 3, author 3, trust pages 3,
+  //   legal pages 2, FAQ 3, question headings 2, avg words 3,
+  //   freshness 2, citations 2, credentials 2, direct answer 2.
+  const normText = (v) => String(v || '').toLowerCase().replace(/[^a-z0-9]+/g, ' ').trim();
+  const targetKeyword = String(opts.targetKeyword || '').trim().slice(0, 120);
+  const brandName = String(opts.brandName || '').trim().slice(0, 120);
+  const homePage = okPages.find((p) => p.url === startUrl) || okPages[0] || null;
+  const notTestedIssue = (name, explanation, solution, category = 'On-Page') => {
+    issues.push(issue({
+      name, url: startUrl, explanation,
+      why: 'Unchecked items are reported as Not Tested instead of being assumed passed or failed.',
+      solution, priority: 'not-tested', category,
+    }));
+  };
+
+  // Title identical to H1
+  pageCheck({
+    bucket: 'onPage', category: 'On-Page', weight: 3, name: 'Title tag differs from H1 heading',
+    test: (p) => (!p.title || !(p.h1 || []).length ? null : normText(p.title) !== normText(p.h1[0])),
+    failIssue: (p) => ({
+      explanation: `The title tag and H1 are identical ("${p.title}").`,
+      why: 'Title and H1 do different jobs: the title sells the click in search results (keyword + city + brand), the H1 headlines the page. Identical text wastes one of the two signals.',
+      solution: 'Keep the H1 as the page headline and write a distinct title with keyword, city and brand.',
+    }),
+    passExplanation: 'Title tags differ from H1 headings on crawled pages.',
+    passWhy: 'Distinct title/H1 text uses both ranking and click signals fully.',
+    passSolution: 'No action needed.',
+  });
+
+  // Brand in homepage title (optional input)
+  if (!brandName) {
+    notTestedIssue('Brand in title — not tested (no brand name supplied)',
+      'No brand name was supplied with this audit, so brand-in-title could not be checked.',
+      'Re-run the audit with the brand name filled in to check it appears in the homepage title.');
+  } else if (homePage) {
+    const found = normText(homePage.title).includes(normText(brandName));
+    siteCheck({
+      bucket: 'onPage', category: 'On-Page', weight: 3, name: 'Brand name present in homepage title',
+      passed: found,
+      explanation: found
+        ? `The brand "${brandName}" appears in the homepage title ("${homePage.title}").`
+        : `The brand "${brandName}" does not appear in the homepage title ("${homePage.title || 'no title'}").`,
+      why: 'Brand in the homepage title builds recognition in results and helps branded searches match the right page.',
+      solution: `Add the brand to the homepage title, e.g. "Main Service in City | ${brandName}".`,
+      url: homePage.url,
+    });
+  }
+
+  // Target keyword placement (optional input; homepage-focused)
+  if (!targetKeyword) {
+    notTestedIssue('Target keyword checks — not tested (no target keyword supplied)',
+      'No target keyword was supplied with this audit, so keyword-in-title/H1/URL/first-100-words were not tested.',
+      'Re-run the audit with a target keyword to check its placement on the homepage.');
+  } else if (homePage) {
+    const kw = normText(targetKeyword);
+    const kwSlug = kw.replace(/\s+/g, '-');
+    const first100 = normText((homePage.textForSearch || homePage.textSample || '').split(/\s+/).slice(0, 100).join(' '));
+    const kwChecks = [
+      ['Target keyword present in homepage title', 3, 'onPage', normText(homePage.title).includes(kw),
+        `The target keyword "${targetKeyword}" ${normText(homePage.title).includes(kw) ? 'appears' : 'does not appear'} in the homepage title ("${homePage.title || 'no title'}").`,
+        'The title is the strongest on-page relevance signal for the target search.',
+        `Work "${targetKeyword}" naturally into the homepage title (front-loaded where possible).`],
+      ['Target keyword present in homepage H1', 3, 'onPage', normText((homePage.h1 || [])[0]).includes(kw),
+        `The target keyword "${targetKeyword}" ${normText((homePage.h1 || [])[0]).includes(kw) ? 'appears' : 'does not appear'} in the homepage H1 ("${(homePage.h1 || [])[0] || 'no H1'}").`,
+        'The H1 confirms the page topic to Google and visitors immediately.',
+        `Include "${targetKeyword}" (or a close natural variant) in the homepage H1.`],
+      ['Target keyword present in homepage URL', 2, 'content', homePage.url.toLowerCase().includes(kwSlug),
+        `The homepage URL ${homePage.url} ${homePage.url.toLowerCase().includes(kwSlug) ? 'contains' : 'does not contain'} "${kwSlug}". Note: homepages usually cannot contain the keyword in the URL — this matters most for the dedicated service/landing page targeting this keyword.`,
+        'Keyword URLs are a minor relevance and click signal for landing pages.',
+        'Use the keyword in the slug of the dedicated page targeting it (do not rename the homepage).'],
+      ['Target keyword present in first 100 words', 3, 'onPage', first100.includes(kw),
+        `The target keyword "${targetKeyword}" ${first100.includes(kw) ? 'appears' : 'does not appear'} in the first 100 words of homepage body text.`,
+        'Early, natural keyword use confirms topical relevance without stuffing.',
+        `Mention "${targetKeyword}" naturally in the opening paragraph.`],
+    ];
+    for (const [name, weight, bucket, passed, explanation, why, solution] of kwChecks) {
+      siteCheck({ bucket, category: 'On-Page', weight, name, passed, explanation, why, solution, url: homePage.url });
+    }
+  }
+
+  // Multiple meta description tags
+  pageCheck({
+    bucket: 'onPage', category: 'On-Page', weight: 3, name: 'Single meta description tag per page',
+    test: (p) => (p.status >= 400 || p.status === 0 || p.metaDescriptionCount === undefined ? null : p.metaDescriptionCount <= 1),
+    failIssue: (p) => ({
+      explanation: `This page declares ${p.metaDescriptionCount} meta description tags.`,
+      why: 'Multiple meta descriptions are invalid; Google picks one unpredictably or ignores both, so your snippet is out of your control.',
+      solution: 'Keep exactly one meta description per page (check for duplicate SEO plugin/theme output).',
+      count: p.metaDescriptionCount,
+    }),
+    passExplanation: 'No page declares more than one meta description tag.',
+    passWhy: 'One description per page keeps the search snippet predictable.',
+    passSolution: 'No action needed.',
+  });
+
+  // URL uppercase / query params (counts; >100 chars + underscores already
+  // covered by Clean URL structure)
+  pageCheck({
+    bucket: 'technical', category: 'Technical', weight: 2, name: 'URLs use lowercase letters',
+    test: (p) => (p.status >= 400 || p.status === 0 ? null
+      : !(p.hasUppercaseUrl ?? /[A-Z]/.test((() => { try { return new URL(p.url).pathname; } catch { return ''; } })()))),
+    failIssue: () => ({
+      explanation: 'This URL path contains uppercase letters.',
+      why: 'URLs are case-sensitive on many servers, so /Services and /services can become duplicate pages splitting ranking signals.',
+      solution: 'Use all-lowercase slugs and 301-redirect uppercase variants to the lowercase version.',
+    }),
+    passExplanation: 'Crawled URL paths are lowercase.',
+    passWhy: 'Lowercase URLs avoid case-duplicate pages.',
+    passSolution: 'No action needed.',
+  });
+  pageCheck({
+    bucket: 'technical', category: 'Technical', weight: 2, name: 'Crawled URLs have no query parameters',
+    test: (p) => (p.status >= 400 || p.status === 0 ? null
+      : ((p.queryParamCount ?? ((() => { try { return [...new URL(p.url).searchParams.keys()].length; } catch { return 0; } })())) === 0)),
+    failIssue: (p) => ({
+      explanation: `This crawled URL contains query parameters (${p.url}).`,
+      why: 'Parameter URLs (?id=, ?sort=) create duplicate/thin variants that waste crawl budget and split signals.',
+      solution: 'Use clean path URLs for indexable pages; canonicalise or block parameter variants in robots.txt/Search Console.',
+    }),
+    passExplanation: 'No crawled page URL relies on query parameters.',
+    passWhy: 'Clean path URLs consolidate indexing signals.',
+    passSolution: 'No action needed.',
+  });
+
+  // Anchor text + links per page + nofollow/sponsored counts
+  const hasAnchorData = pages.some((p) => p.links && p.links.anchorTotal !== undefined);
+  if (hasAnchorData) {
+    pageCheck({
+      bucket: 'content', category: 'Links', weight: 3, name: 'No generic anchor text (e.g. "click here")',
+      test: (p) => (p.status >= 400 || p.status === 0 || !p.links || p.links.genericAnchorCount === undefined ? null : p.links.genericAnchorCount === 0),
+      failIssue: (p) => ({
+        explanation: `${p.links.genericAnchorCount} link(s) on this page use generic anchor text such as "click here" or "read more".`,
+        why: 'Anchor text tells Google what the linked page is about; generic anchors waste that signal and hurt accessibility.',
+        solution: 'Rewrite anchors descriptively, e.g. "drain cleaning in Austin" instead of "click here".',
+        count: p.links.genericAnchorCount,
+      }),
+      passExplanation: 'No generic "click here"-style anchor text was found.',
+      passWhy: 'Descriptive anchors pass topical relevance to linked pages.',
+      passSolution: 'Keep anchor text descriptive and varied.',
+    });
+    pageCheck({
+      bucket: 'content', category: 'Links', weight: 3, name: 'No page has more than 100 links',
+      test: (p) => (p.status >= 400 || p.status === 0 || !p.links || p.links.anchorTotal === undefined ? null : p.links.anchorTotal <= 100),
+      failIssue: (p) => ({
+        explanation: `This page contains ${p.links.anchorTotal} links (over the 100-link guideline).`,
+        why: 'Excessive links dilute the ranking power each link passes and overwhelm visitors; mega-menus/footers are the usual cause.',
+        solution: 'Trim footer/menu link lists to the important services and locations; paginate long listings.',
+        count: p.links.anchorTotal,
+      }),
+      passExplanation: 'No crawled page exceeds 100 links.',
+      passWhy: 'Focused link counts keep internal ranking power concentrated.',
+      passSolution: 'No action needed.',
+    });
+    const nofollowTotal = pages.reduce((sum, p) => sum + ((p.links && p.links.nofollowCount) || 0), 0);
+    const sponsoredTotal = pages.reduce((sum, p) => sum + ((p.links && p.links.sponsoredCount) || 0), 0);
+    const ugcTotal = pages.reduce((sum, p) => sum + ((p.links && p.links.ugcCount) || 0), 0);
+    siteCheck({
+      bucket: 'content', category: 'Links', weight: 2, name: 'Nofollow/sponsored link counts measured',
+      passed: true,
+      explanation: `Link attribute inventory across crawled pages: ${nofollowTotal} nofollow, ${sponsoredTotal} sponsored, ${ugcTotal} ugc link(s). This is a measured count, not a quality judgement — paid/affiliate links should carry rel="sponsored", user-generated links rel="ugc".`,
+      why: 'Correct rel attributes keep paid links compliant with Google link-spam policy and stop ranking power leaking to untrusted targets.',
+      solution: 'Add rel="sponsored" to paid/affiliate links and rel="nofollow" where you do not vouch for the target.',
+      count: nofollowTotal + sponsoredTotal + ugcTotal || 1,
+    });
+  }
+
+  // Image optimisation checks
+  const imgTotals = pages.reduce((acc, p) => {
+    const im = p.images || {};
+    acc.total += im.total || 0;
+    acc.generic += im.genericFilenameCount || 0;
+    acc.modern += im.modernFormatCount || 0;
+    acc.raster += im.rasterCount || 0;
+    acc.lazy += im.lazyCount || 0;
+    acc.dimensions += im.dimensionsCount || 0;
+    acc.hasData = acc.hasData || im.genericFilenameCount !== undefined;
+    return acc;
+  }, { total: 0, generic: 0, modern: 0, raster: 0, lazy: 0, dimensions: 0, hasData: false });
+  if (imgTotals.total > 0 && imgTotals.hasData) {
+    const imgCheck = ({ name, weight, passed, fraction, explanation, why, solution, count }) => siteCheck({
+      bucket: 'onPage', category: 'On-Page', weight, name, passed,
+      earnedFraction: Math.max(0, Math.min(1, fraction)), explanation, why, solution, count: count || 1,
+    });
+    imgCheck({
+      name: 'Image filenames are descriptive', weight: 3,
+      passed: imgTotals.generic === 0, fraction: 1 - imgTotals.generic / imgTotals.total,
+      explanation: imgTotals.generic === 0
+        ? `All ${imgTotals.total} crawled image(s) have descriptive filenames.`
+        : `${imgTotals.generic} of ${imgTotals.total} image(s) have generic filenames (e.g. IMG_1234.jpg, image.png).`,
+      why: 'Descriptive filenames help Google Images understand and rank images for service + city searches.',
+      solution: 'Rename images before upload, e.g. drain-cleaning-austin-tx.webp, and keep alt text descriptive.',
+      count: Math.max(1, imgTotals.generic),
+    });
+    if (imgTotals.raster > 0) {
+      const share = imgTotals.modern / imgTotals.raster;
+      imgCheck({
+        name: 'Images use modern WebP/AVIF formats', weight: 3,
+        passed: share >= 0.5, fraction: Math.min(1, share / 0.5),
+        explanation: `${imgTotals.modern} of ${imgTotals.raster} raster image(s) use WebP/AVIF (${Math.round(share * 100)}%).`,
+        why: 'WebP/AVIF files are typically 25–50% smaller than JPEG/PNG at the same quality, improving load speed and Core Web Vitals.',
+        solution: 'Convert images to WebP (most hosts/plugins do this automatically) and serve the modern format.',
+        count: imgTotals.raster,
+      });
+    }
+    const lazyShare = imgTotals.lazy / imgTotals.total;
+    imgCheck({
+      name: 'Images use lazy loading', weight: 2,
+      passed: lazyShare >= 0.5, fraction: Math.min(1, lazyShare / 0.5),
+      explanation: `${imgTotals.lazy} of ${imgTotals.total} image(s) use loading="lazy" (${Math.round(lazyShare * 100)}%). The hero/first image should NOT be lazy-loaded; roughly half or more lazy is the target.`,
+      why: 'Lazy loading below-the-fold images speeds up first paint and LCP on mobile.',
+      solution: 'Add loading="lazy" to below-the-fold images; keep the hero image eager (fetchpriority="high").',
+      count: imgTotals.total,
+    });
+    const dimShare = imgTotals.dimensions / imgTotals.total;
+    imgCheck({
+      name: 'Images declare width and height attributes', weight: 3,
+      passed: dimShare >= 0.8, fraction: dimShare,
+      explanation: `${imgTotals.dimensions} of ${imgTotals.total} image(s) declare both width and height attributes (${Math.round(dimShare * 100)}%).`,
+      why: 'Width/height attributes reserve space before images load, preventing layout shift (CLS) that hurts rankings and usability.',
+      solution: 'Add width and height attributes (or CSS aspect-ratio) to every image.',
+      count: imgTotals.total,
+    });
+  }
+  const imageSizeChecks = (crawl && crawl.imageSizeChecks) || null;
+  if (imgTotals.total > 0) {
+    if (imageSizeChecks && imageSizeChecks.known > 0) {
+      const over = imageSizeChecks.oversized || [];
+      siteCheck({
+        bucket: 'onPage', category: 'On-Page', weight: 4, name: 'Sampled images are 150KB or smaller',
+        passed: over.length === 0,
+        earnedFraction: 1 - over.length / imageSizeChecks.known,
+        explanation: over.length === 0
+          ? `None of the ${imageSizeChecks.known} sampled image(s) with known size exceed 150KB (sample cap 30; ${imageSizeChecks.unknown} unknown-size image(s) not counted).`
+          : `${over.length} of ${imageSizeChecks.known} sampled image(s) exceed 150KB (largest ${Math.round(over[0].bytes / 1024)}KB: ${over[0].src}). Sample cap 30 images; unknown sizes not counted.`,
+        why: 'Oversized images are the most common cause of slow mobile pages and poor LCP.',
+        solution: 'Compress and resize images to display size, convert to WebP, and keep each under ~150KB.',
+        count: Math.max(1, over.length),
+      });
+    } else {
+      notTestedIssue('Image file sizes — not tested (size unknown for sampled images)',
+        'Image file sizes could not be measured (no content-length returned, or the time budget ran out), so oversized images are Not Tested, not passed.',
+        'Check image sizes in PageSpeed Insights or your media library; keep images under ~150KB.');
+    }
+  }
+
+  // Crawl depth (BFS clicks from homepage)
+  const depthPages = okPages.filter((p) => typeof p.crawlDepth === 'number');
+  if (depthPages.length > 0) {
+    const deep = depthPages.filter((p) => p.crawlDepth > 4);
+    siteCheck({
+      bucket: 'technical', category: 'Technical', weight: 3,
+      name: 'All crawled pages within 4 clicks of homepage',
+      passed: deep.length === 0,
+      earnedFraction: 1 - deep.length / depthPages.length,
+      explanation: deep.length === 0
+        ? `Maximum crawl depth is ${Math.max(...depthPages.map((p) => p.crawlDepth))} click(s) from the homepage.`
+        : `${deep.length} page(s) sit deeper than 4 clicks from the homepage (e.g. ${deep[0].url} at depth ${deep[0].crawlDepth}).`,
+      why: 'Pages buried more than 4 clicks deep get crawled less often and receive little internal ranking power.',
+      solution: 'Link important service/location pages from the menu, homepage or hub pages to flatten the structure.',
+      count: Math.max(1, deep.length),
+    });
+  } else if (pages.length > 1) {
+    notTestedIssue('Crawl depth — not tested',
+      'Crawl depth data was not recorded for this crawl, so page depth is Not Tested.',
+      'Re-run the audit to measure click depth from the homepage.', 'Technical');
+  }
+
+  // Sitemap orphans (in sitemap, no internal inlinks among crawled pages)
+  const sitemapUrls = (sitemap.urls && sitemap.urls.length ? sitemap.urls : sitemap.sampleUrls) || [];
+  if (sitemap.found && sitemapUrls.length > 0) {
+    const keyOf2 = (u) => String(u).toLowerCase().replace(/^https?:\/\/(www\.)?/, '').replace(/\/$/, '');
+    const linkedKeys = new Set();
+    for (const p of pages) for (const l of (p.links && p.links.internal) || []) linkedKeys.add(keyOf2(l));
+    const crawledKeys2 = new Set(pages.map((p) => keyOf2(p.url)));
+    const sitemapOrphans = sitemapUrls.filter((u) => keyOf2(u) !== keyOf2(startUrl) && !linkedKeys.has(keyOf2(u)));
+    const uncrawledOrphans = sitemapOrphans.filter((u) => !crawledKeys2.has(keyOf2(u)));
+    siteCheck({
+      bucket: 'content', category: 'Links', weight: 3,
+      name: 'Sitemap pages are linked internally',
+      passed: sitemapOrphans.length === 0,
+      earnedFraction: 1 - sitemapOrphans.length / Math.max(1, sitemapUrls.length),
+      explanation: sitemapOrphans.length === 0
+        ? `Every sitemap URL checked (${sitemapUrls.length}) is linked from at least one crawled page.`
+        : `${sitemapOrphans.length} of ${sitemapUrls.length} sitemap URL(s) have no internal links from crawled pages (${uncrawledOrphans.length} also uncrawled), e.g. ${sitemapOrphans[0]}. Partial-crawl caveat: links from uncrawled pages cannot be seen, so confirm before acting.`,
+      why: 'Sitemap-only orphan pages get no internal ranking power and are crawled rarely; Google may treat them as low importance.',
+      solution: 'Link orphan pages from relevant hub/service pages, or remove them from the sitemap if they should not rank.',
+      count: Math.max(1, sitemapOrphans.length),
+    });
+  }
+
+  // Sitemap URLs that are noindex or redirect (bounded sample)
+  const sitemapUrlChecks = (crawl && crawl.sitemapUrlChecks) || null;
+  if (sitemap.found) {
+    if (sitemapUrlChecks && sitemapUrlChecks.checked > 0) {
+      const badCount = (sitemapUrlChecks.noindex || []).length + (sitemapUrlChecks.redirects || []).length;
+      siteCheck({
+        bucket: 'technical', category: 'Technical', weight: 4,
+        name: 'Sitemap URLs are indexable and do not redirect',
+        passed: badCount === 0,
+        earnedFraction: Math.max(0, 1 - badCount / sitemapUrlChecks.checked),
+        explanation: badCount === 0
+          ? `None of the ${sitemapUrlChecks.checked} sitemap URL(s) checked are noindex or redirecting${sitemapUrlChecks.unverified ? ` (${sitemapUrlChecks.unverified} unverified — timeout/error, not counted)` : ''}.`
+          : `Sitemap contains ${(sitemapUrlChecks.noindex || []).length} noindex URL(s) and ${(sitemapUrlChecks.redirects || []).length} redirecting URL(s) among ${sitemapUrlChecks.checked} checked (e.g. ${[...(sitemapUrlChecks.noindex || []), ...(sitemapUrlChecks.redirects || [])][0]}).`,
+        why: 'Sitemaps should list only canonical, indexable, 200-status URLs; noindex/redirect entries waste crawl budget and send mixed signals.',
+        solution: 'Regenerate the sitemap excluding noindex pages and old redirected URLs; list final URLs only.',
+        count: Math.max(1, badCount),
+      });
+    } else {
+      notTestedIssue('Sitemap URL indexability — not tested',
+        'Sitemap URLs could not be sample-checked within the time budget, so noindex/redirect entries are Not Tested.',
+        'Check the sitemap in Search Console (Sitemaps report) for excluded/redirect entries.', 'Technical');
+    }
+    siteCheck({
+      bucket: 'technical', category: 'Technical', weight: 2, name: 'Image sitemap present',
+      passed: Boolean(sitemap.imageSitemapPresent),
+      explanation: sitemap.imageSitemapPresent
+        ? `An image sitemap was detected${sitemap.imageSitemapUrl ? ` (${sitemap.imageSitemapUrl})` : ''}.`
+        : 'No image sitemap (or image entries in the sitemap) was detected.',
+      why: 'Image sitemaps help Google discover and index images, supporting Google Images visibility for services.',
+      solution: 'Enable image sitemap generation in your SEO plugin, or add <image:image> entries to the sitemap.',
+    });
+  }
+
+  // 301 vs 302 redirect types
+  const allHops = [
+    ...pages.flatMap((p) => p.redirectHops || []),
+    ...(((crawl && crawl.httpsRedirect) || {}).redirectHops || []),
+  ];
+  const permanent = allHops.filter((h) => [301, 308].includes(h.status)).length;
+  const temporary = allHops.filter((h) => [302, 303, 307].includes(h.status)).length;
+  siteCheck({
+    bucket: 'technical', category: 'Technical', weight: 3, name: 'Redirects are permanent (301/308)',
+    passed: temporary === 0,
+    earnedFraction: allHops.length ? 1 - temporary / allHops.length : 1,
+    explanation: `Redirect inventory from crawl chains: ${permanent} permanent (301/308), ${temporary} temporary (302/303/307).`,
+    why: 'Temporary redirects tell Google the move is not permanent, so ranking signals may not consolidate to the new URL.',
+    solution: 'Change permanent moves to 301 redirects; keep 302 only for genuinely temporary destinations.',
+    count: Math.max(1, temporary),
+  });
+
+  // Mixed content
+  pageCheck({
+    bucket: 'technical', category: 'Technical', weight: 4,
+    name: 'No mixed content (HTTP resources on HTTPS pages)',
+    test: (p) => (p.status >= 400 || p.status === 0 || !p.https || p.mixedContentCount === undefined ? null : p.mixedContentCount === 0),
+    failIssue: (p) => ({
+      explanation: `${p.mixedContentCount} HTTP resource(s) load on this HTTPS page (e.g. ${(p.mixedContentUrls || [])[0] || 'http://…'}).`,
+      why: 'Browsers block or warn on mixed content, breaking images/scripts and undermining the HTTPS trust signal.',
+      solution: 'Update every resource URL to https:// (search-replace http://yourdomain in the database/media).',
+      count: p.mixedContentCount,
+    }),
+    passExplanation: 'No HTTP resources load on HTTPS pages.',
+    passWhy: 'All resources secure keeps pages fully trusted and functional.',
+    passSolution: 'No action needed.',
+  });
+
+  // GA4 / GTM presence
+  const hasAnalyticsData = pages.some((p) => p.analytics !== undefined);
+  if (hasAnalyticsData) {
+    const ga4 = pages.some((p) => p.analytics && p.analytics.ga4);
+    const gtm = pages.some((p) => p.analytics && p.analytics.gtm);
+    siteCheck({
+      bucket: 'technical', category: 'Technical', weight: 3, name: 'GA4 or GTM analytics tag present',
+      passed: ga4 || gtm,
+      explanation: ga4 || gtm
+        ? `Analytics tag(s) detected in page HTML: ${[ga4 ? 'GA4 (G-…)' : '', gtm ? 'Google Tag Manager (GTM-…)' : ''].filter(Boolean).join(', ')}. Presence only — firing/conversions need Tag Assistant or GA4 DebugView.`
+        : 'No GA4 (G-…) or Google Tag Manager (GTM-…) tag was found in crawled page HTML.',
+      why: 'Without analytics you cannot measure calls, form submissions or which pages produce customers.',
+      solution: 'Install GA4 (directly or via GTM) on every page and configure call/form conversion events.',
+    });
+  } else {
+    notTestedIssue('Analytics tags — not tested',
+      'Analytics tag data was not recorded for this crawl.',
+      'Re-run the audit, or check GA4/GTM tags with Tag Assistant.', 'Technical');
+  }
+
+  // SSL validity + expiry
+  const ssl = (crawl && crawl.ssl) || null;
+  if (pages.some((p) => p.https)) {
+    if (ssl && ssl.checked) {
+      const days = ssl.daysLeft;
+      const expiringSoon = typeof days === 'number' && days >= 0 && days <= 30;
+      siteCheck({
+        bucket: 'technical', category: 'Technical', weight: 4,
+        name: 'SSL certificate valid and not expiring soon',
+        passed: Boolean(ssl.valid) && !expiringSoon,
+        failPriority: ssl.valid ? 'warning' : 'critical',
+        earnedFraction: !ssl.valid ? 0 : (typeof days === 'number' && days <= 14 ? 0.4 : expiringSoon ? 0.7 : 1),
+        explanation: ssl.valid
+          ? `SSL certificate is valid${ssl.issuer ? ` (issuer: ${ssl.issuer})` : ''}${typeof days === 'number' ? `, expires in ${days} day(s)${ssl.expiresAt ? ` (${ssl.expiresAt.slice(0, 10)})` : ''}` : ''}.${expiringSoon ? ' Renewal is due soon.' : ''}`
+          : `SSL certificate problem: ${ssl.authorizationError || 'not authorized'}${typeof days === 'number' && days < 0 ? `; expired ${Math.abs(days)} day(s) ago` : ''}.`,
+        why: 'An invalid or expired certificate shows full-page browser warnings and can drop the site from search results.',
+        solution: 'Renew/repair the certificate (enable auto-renewal, e.g. Let\'s Encrypt) and verify the full chain.',
+      });
+    } else {
+      notTestedIssue('SSL certificate — not tested',
+        `The TLS certificate could not be checked${ssl && ssl.error ? ` (${ssl.error})` : ''}, so validity/expiry are Not Tested, not passed.`,
+        'Check the certificate in a browser (padlock icon) or an SSL checker; enable auto-renewal.', 'Technical');
+    }
+  }
+
+  // Schema inventory (core-type coverage scored; full inventory reported)
+  const SCHEMA_INVENTORY_TYPES = ['Organization', 'LocalBusiness', 'WebSite', 'WebPage', 'FAQPage', 'HowTo', 'Article', 'Product', 'Service', 'Review', 'AggregateRating', 'Speakable', 'Person', 'BreadcrumbList'];
+  const foundTypesLower = new Set(schemaTypes.map((t) => String(t).toLowerCase()));
+  const localSubtypeFound = pages.some((p) => p.hasLocalBusinessSchema);
+  const inventory = SCHEMA_INVENTORY_TYPES.map((t) => ({
+    type: t,
+    present: foundTypesLower.has(t.toLowerCase()) || (t === 'LocalBusiness' && localSubtypeFound),
+  }));
+  const coreTypes = ['Organization', 'LocalBusiness', 'WebSite', 'WebPage', 'BreadcrumbList'];
+  const corePresent = inventory.filter((i) => coreTypes.includes(i.type) && (i.present
+    || (i.type === 'Organization' && localSubtypeFound)
+    || (i.type === 'LocalBusiness' && foundTypesLower.has('organization')))).length;
+  siteCheck({
+    bucket: 'onPage', category: 'On-Page', weight: 4,
+    name: 'Core schema types present (inventory checked)',
+    passed: corePresent >= 3,
+    earnedFraction: corePresent / coreTypes.length,
+    explanation: `Schema inventory: ${inventory.map((i) => `${i.type} ${i.present ? '✓' : '—'}`).join(', ')}. Core coverage ${corePresent}/${coreTypes.length} (Organization/LocalBusiness count for each other). Other types found: ${schemaTypes.filter((t) => !SCHEMA_INVENTORY_TYPES.some((x) => x.toLowerCase() === String(t).toLowerCase())).slice(0, 6).join(', ') || 'none'}.`,
+    why: 'Organization/LocalBusiness + WebSite/WebPage + Breadcrumb schema establish entity identity and can unlock rich results; FAQ/Service/Review types add SERP features where relevant.',
+    solution: 'Add missing core schema (LocalBusiness/Organization, WebSite, WebPage, BreadcrumbList) and relevant types (FAQPage, Service, Review) as an @graph.',
+  });
+
+  // ------------------------------------------------ E-E-A-T / GEO / AEO
+  const hasAuthorData = pages.some((p) => p.authorSignals !== undefined);
+  if (hasAuthorData) {
+    const authorPages = pages.filter((p) => p.authorSignals
+      && (p.authorSignals.authorMeta || p.authorSignals.byline || p.authorSignals.personSchema || p.authorSignals.authorSchema));
+    siteCheck({
+      bucket: 'content', category: 'Content', weight: 3, name: 'Author byline or author schema found',
+      passed: authorPages.length > 0,
+      explanation: authorPages.length
+        ? `Author signals (byline, author meta, or Person/author schema) found on ${authorPages.length} crawled page(s).`
+        : 'No author byline, author meta tag, or Person/author schema was found on crawled pages.',
+      why: 'Named authors with credentials are a core E-E-A-T signal, especially for advice, health, finance and home-service content.',
+      solution: 'Add visible author bylines linked to author bio pages, plus Person schema for authors.',
+    });
+  } else {
+    notTestedIssue('Author signals — not tested',
+      'Author signal data was not recorded for this crawl.',
+      'Re-run the audit to check bylines/author schema.', 'Content');
+  }
+
+  const urlPathOf = (u) => { try { return new URL(u).pathname.toLowerCase(); } catch { return String(u).toLowerCase(); } };
+  const allUrlsText = pages.flatMap((p) => [p.url, ...((p.links && p.links.internal) || [])]).map(urlPathOf);
+  const hasPath = (re) => allUrlsText.some((u) => re.test(u));
+  const aboutFound = hasPath(/\/(about|about-us|our-story|team)(\/|$|-)/);
+  const contactFound = hasPath(/\/(contact|contact-us|get-in-touch|reach-us)(\/|$|-)/);
+  siteCheck({
+    bucket: 'content', category: 'Content', weight: 3, name: 'About and Contact pages present',
+    passed: aboutFound && contactFound,
+    earnedFraction: ((aboutFound ? 1 : 0) + (contactFound ? 1 : 0)) / 2,
+    explanation: `About page ${aboutFound ? 'found' : 'not found'}; Contact page ${contactFound ? 'found' : 'not found'} (from crawled/linked URLs).`,
+    why: 'About and Contact pages are basic trust/E-E-A-T signals for customers and Google quality raters.',
+    solution: 'Create an About page (team, credentials, history) and a Contact page (NAP, hours, map, form), linked in menu/footer.',
+  });
+  const privacyFound = hasPath(/\/(privacy|privacy-policy)(\/|$|-)/);
+  const termsFound = hasPath(/\/(terms|terms-of-service|terms-and-conditions|tos)(\/|$|-)/);
+  siteCheck({
+    bucket: 'content', category: 'Content', weight: 2, name: 'Privacy Policy and Terms pages present',
+    passed: privacyFound && termsFound,
+    earnedFraction: ((privacyFound ? 1 : 0) + (termsFound ? 1 : 0)) / 2,
+    explanation: `Privacy Policy ${privacyFound ? 'found' : 'not found'}; Terms ${termsFound ? 'found' : 'not found'} (from crawled/linked URLs).`,
+    why: 'Legal pages signal a real, accountable business and are required by ad platforms and privacy laws.',
+    solution: 'Publish Privacy Policy and Terms pages and link them in the footer.',
+  });
+
+  const faqFound = pages.some((p) => p.hasFaqSection)
+    || pages.some((p) => [...(p.h2 || []), ...(p.h3 || [])].some((t) => /faq|frequently asked/i.test(t)))
+    || foundTypesLower.has('faqpage');
+  siteCheck({
+    bucket: 'content', category: 'Content', weight: 3, name: 'FAQ section or FAQ schema present',
+    passed: faqFound,
+    explanation: faqFound
+      ? 'An FAQ section heading and/or FAQPage schema was found.'
+      : 'No FAQ section or FAQPage schema was found on crawled pages.',
+    why: 'FAQs target People Also Ask and AI-answer queries and handle objections that block calls.',
+    solution: 'Add an FAQ section to key service pages (real customer questions) with FAQPage schema.',
+  });
+
+  const questionTotal = pages.reduce((sum, p) => sum + (p.questionHeadingCount
+    ?? [...(p.h2 || []), ...(p.h3 || [])].filter((t) => /\?\s*$/.test(t)).length), 0);
+  siteCheck({
+    bucket: 'content', category: 'Content', weight: 2, name: 'Question-based H2/H3 headings present',
+    passed: questionTotal > 0,
+    earnedFraction: Math.min(1, questionTotal / 3),
+    explanation: `${questionTotal} question-based H2/H3 heading(s) found across crawled pages.`,
+    why: 'Question headings match how people search and ask AI assistants, improving AEO/GEO eligibility.',
+    solution: 'Turn key subheadings into real questions customers ask, answered directly below.',
+    count: Math.max(1, questionTotal),
+  });
+
+  const directTotal = pages.reduce((sum, p) => sum + (p.directAnswerCount || 0), 0);
+  if (questionTotal > 0 && pages.some((p) => p.directAnswerCount !== undefined)) {
+    siteCheck({
+      bucket: 'content', category: 'Content', weight: 2,
+      name: 'Direct-answer structure after question headings (heuristic)',
+      passed: directTotal > 0,
+      earnedFraction: Math.min(1, directTotal / Math.max(1, questionTotal)),
+      explanation: `${directTotal} of ${questionTotal} question heading(s) are followed by a short direct-answer paragraph (10–80 words; heuristic signal only).`,
+      why: 'A concise direct answer right after the question is what featured snippets and AI answers extract.',
+      solution: 'Answer each question in 40–60 words first, then expand with detail.',
+      count: Math.max(1, directTotal),
+    });
+  } else {
+    notTestedIssue('Direct-answer structure — not tested (no question headings)',
+      'No question headings were found, so direct-answer structure could not be assessed.',
+      'Add question-based headings with short direct answers beneath them.', 'Content');
+  }
+
+  const avgWords = okPages.length
+    ? Math.round(okPages.reduce((sum, p) => sum + (p.wordCount || 0), 0) / okPages.length) : 0;
+  const thinCount = okPages.filter((p) => (p.wordCount || 0) < 300).length;
+  siteCheck({
+    bucket: 'content', category: 'Content', weight: 3, name: 'Average page word count is healthy',
+    passed: avgWords >= 500,
+    earnedFraction: Math.min(1, avgWords / 500),
+    explanation: `Average body word count is ${avgWords} words across ${okPages.length} crawled page(s); ${thinCount} page(s) are thin (under 300 words).`,
+    why: 'Substantial, useful pages rank for more searches and satisfy E-E-A-T depth expectations.',
+    solution: 'Expand thin service/location pages to 500+ useful words (details, process, pricing factors, FAQs).',
+    count: Math.max(1, thinCount),
+  });
+
+  const hasFreshnessData = pages.some((p) => p.freshnessDates !== undefined);
+  if (hasFreshnessData) {
+    const allDates = pages.flatMap((p) => p.freshnessDates || [])
+      .map((d) => new Date(d)).filter((d) => !Number.isNaN(d.getTime()))
+      .sort((a, b) => b - a);
+    siteCheck({
+      bucket: 'content', category: 'Content', weight: 2, name: 'Content freshness dates found',
+      passed: allDates.length > 0,
+      explanation: allDates.length
+        ? `Freshness dates found (article published/modified or schema dates); most recent ${allDates[0].toISOString().slice(0, 10)}.`
+        : 'No published/modified dates (meta or schema) were found on crawled pages.',
+      why: 'Visible, accurate dates signal maintained content to users, Google and AI answer engines.',
+      solution: 'Show published/updated dates on articles and guides, with matching schema dateModified.',
+    });
+  } else {
+    notTestedIssue('Content freshness dates — not tested',
+      'Freshness date data was not recorded for this crawl.',
+      'Re-run the audit to check published/modified dates.', 'Content');
+  }
+
+  const citationDomains = new Set();
+  for (const p of pages) {
+    for (const link of (p.links && p.links.external) || []) {
+      try {
+        const host = new URL(link).hostname.toLowerCase().replace(/^www\./, '');
+        if (/(facebook|instagram|twitter|x\.com|linkedin|youtube|tiktok|google|goo\.gl|yelp|pinterest)\./.test(host)) continue;
+        citationDomains.add(host);
+      } catch { /* skip */ }
+    }
+  }
+  siteCheck({
+    bucket: 'content', category: 'Content', weight: 2, name: 'External citation links present',
+    passed: citationDomains.size > 0,
+    earnedFraction: Math.min(1, citationDomains.size / 3),
+    explanation: `${citationDomains.size} external citation domain(s) linked from crawled pages (social/maps links excluded)${citationDomains.size ? `: ${[...citationDomains].slice(0, 5).join(', ')}` : ''}.`,
+    why: 'Citing authoritative external sources supports E-E-A-T and helps AI engines trust and quote your content.',
+    solution: 'Link claims to authoritative sources (official guidance, standards, statistics) where relevant.',
+    count: Math.max(1, citationDomains.size),
+  });
+
+  const hasCredentialData = pages.some((p) => p.credentialSignals !== undefined);
+  if (hasCredentialData) {
+    const signals = [...new Set(pages.flatMap((p) => p.credentialSignals || []))];
+    siteCheck({
+      bucket: 'content', category: 'Content', weight: 2,
+      name: 'Credentials/experience signals found (text signal only)',
+      passed: signals.length > 0,
+      explanation: signals.length
+        ? `Credential/experience text signals found: ${signals.slice(0, 6).join(', ')}. Signal only — credentials were not verified.`
+        : 'No certified/licensed/years-of-experience text signals were found. Signal only — absence does not prove missing credentials.',
+      why: 'Visible credentials and experience are E-E-A-T trust signals for customers and quality raters.',
+      solution: 'State licences, certifications, insurance and years in business on About/service pages (only if true).',
+    });
+  } else {
+    notTestedIssue('Credentials signals — not tested',
+      'Credential signal data was not recorded for this crawl.',
+      'Re-run the audit to check credential/experience text signals.', 'Content');
+  }
+
   // ----------------------------------------------------------------- scores
   const categoryScore = (bucket) => (bucket.possible > 0 ? clampScore((bucket.earned / bucket.possible) * 100) : 0);
   const scores = {
@@ -1065,6 +1667,24 @@ export function buildAuditReport(crawl, opts = {}) {
         earned: Math.round(v.earned * 10) / 10, possible: v.possible,
       }])),
       checks: checkBreakdown,
+    },
+    auditInputs: { targetKeyword, brandName },
+    manualData: opts.manualData || null,
+    scorecard: buildScorecard({ issues, scoreBreakdown: { checks: checkBreakdown }, manualData: opts.manualData || null }),
+    signals: {
+      schemaInventory: inventory,
+      analytics: {
+        ga4: pages.some((p) => p.analytics && p.analytics.ga4),
+        gtm: pages.some((p) => p.analytics && p.analytics.gtm),
+      },
+      ssl: ssl || { checked: false },
+      imageSizeChecks: imageSizeChecks || null,
+      sitemapUrlChecks: sitemapUrlChecks || null,
+      redirectCounts: { permanent, temporary },
+      averageWordCount: avgWords,
+      thinPages: thinCount,
+      questionHeadings: questionTotal,
+      directAnswers: directTotal,
     },
     crawlMeta: {
       partial: Boolean(crawl && crawl.partial),

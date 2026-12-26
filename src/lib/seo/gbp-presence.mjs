@@ -86,7 +86,14 @@ export function extractGbpEvidence(pages = []) {
     catch { return { ...e, parsed: null }; }
   }).filter((e) => e.parsed && /^https?:$/.test(e.parsed.protocol));
 
-  const find = (fn) => parsed.find((e) => fn(e.parsed, e.url)) || null;
+  // Each distinct URL counts once: a Maps embed URL must not also count as
+  // a generic Maps link (and likewise place/directions/review URLs).
+  const claimedUrls = new Set();
+  const find = (fn) => {
+    const hit = parsed.find((e) => !claimedUrls.has(e.url) && fn(e.parsed, e.url)) || null;
+    if (hit) claimedUrls.add(hit.url);
+    return hit;
+  };
   const ev = (id, label, strength, hit, detail) => ({
     id, label, strength,
     found: Boolean(hit),
@@ -95,9 +102,10 @@ export function extractGbpEvidence(pages = []) {
     detail,
   });
 
-  const placeIdHit = find((u) => isGoogleHost(u) && (u.searchParams.has('place_id') || u.searchParams.has('placeid') || u.searchParams.has('cid')));
-  const gPageHit = find((u) => /(^|\.)g\.page$/i.test(u.hostname) || /(^|\.)share\.google$/i.test(u.hostname));
+  // Most specific first so one URL is claimed by its best evidence type.
   const writeReviewHit = find((u) => /search\.google\.[a-z.]+\/local\/writereview/i.test(u.href) || /google\.[a-z.]+\/maps\/.*review/i.test(u.href));
+  const placeIdHit = find((u) => isGoogleHost(u) && (u.searchParams.has('place_id') || u.searchParams.has('query_place_id') || u.searchParams.has('placeid') || u.searchParams.has('cid')));
+  const gPageHit = find((u) => /(^|\.)g\.page$/i.test(u.hostname) || /(^|\.)share\.google$/i.test(u.hostname));
   const mapsPlaceHit = find((u) => isGoogleHost(u) && /\/maps\/place\//i.test(u.pathname));
   const shortMapsHit = find((u) => /(^|\.)maps\.app\.goo\.gl$/i.test(u.hostname) || (/(^|\.)goo\.gl$/i.test(u.hostname) && /\/maps/i.test(u.pathname)));
   const mapsEmbedHit = find((u) => isGoogleHost(u) && (/\/maps\/embed/i.test(u.pathname) || (u.pathname.includes('/maps') && u.searchParams.get('output') === 'embed')));

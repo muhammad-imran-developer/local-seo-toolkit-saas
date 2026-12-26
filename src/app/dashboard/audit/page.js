@@ -151,6 +151,8 @@ export default function AuditPage() {
   const [confirmState, setConfirmState] = useState(null);
   const [url, setUrl] = useState('');
   const [limit, setLimit] = useState(10);
+  const [targetKeyword, setTargetKeyword] = useState('');
+  const [brandName, setBrandName] = useState('');
   const [clientId, setClientId] = useState('');
   const [projectId, setProjectId] = useState('');
   const [clients, setClients] = useState([]);
@@ -179,7 +181,7 @@ export default function AuditPage() {
     const id = new URLSearchParams(window.location.search).get('id');
     if (id) {
       const found = audits.find((a) => a.id === id);
-      if (found) { setCurrent(found); setUrl(found.url || ''); }
+      if (found) { setCurrent(found); setUrl(found.url || ''); setTargetKeyword(found.auditInputs?.targetKeyword || ''); setBrandName(found.auditInputs?.brandName || ''); }
     }
   }, [user]);
 
@@ -215,7 +217,7 @@ export default function AuditPage() {
     try {
       const res = await fetch('/api/audit', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
-        body: JSON.stringify({ url: target, limit: crawlLimit }),
+        body: JSON.stringify({ url: target, limit: crawlLimit, targetKeyword: targetKeyword.trim(), brandName: brandName.trim() }),
       });
       const data = await res.json().catch(() => null);
       if (!res.ok || !data?.ok) throw new Error(data?.error || 'Audit failed. Check the URL and try again.');
@@ -226,6 +228,8 @@ export default function AuditPage() {
         pages: (r.pages || []).slice(0, 50).map(trimPage),
         brokenLinks: (r.brokenLinks || []).slice(0, 100),
         crawlMeta: r.crawlMeta || null, scoreBreakdown: r.scoreBreakdown || null,
+        scorecard: r.scorecard || null, auditInputs: r.auditInputs || { targetKeyword: targetKeyword.trim(), brandName: brandName.trim() },
+        signals: r.signals || null, manualData: r.manualData || null,
         robots: r.robots, sitemap: r.sitemap,
         clientId: clientId || '', projectId: projectId || '', issueStatus: {},
       });
@@ -242,6 +246,8 @@ export default function AuditPage() {
   function viewAudit(a) {
     setCurrent(a);
     setUrl(a.url || '');
+    setTargetKeyword(a.auditInputs?.targetKeyword || '');
+    setBrandName(a.auditInputs?.brandName || '');
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -310,6 +316,16 @@ export default function AuditPage() {
                 <label className="lbl" htmlFor="limit">Crawl limit (pages, max 50)</label>
                 <input id="limit" className="inp" type="number" min="1" max="50" value={limit}
                   onChange={(e) => setLimit(e.target.value)} disabled={running} />
+              </div>
+              <div>
+                <label className="lbl" htmlFor="targetKeyword">Target keyword (optional)</label>
+                <input id="targetKeyword" className="inp" placeholder="e.g. rodent control renton" value={targetKeyword}
+                  onChange={(e) => setTargetKeyword(e.target.value)} disabled={running} maxLength={120} />
+              </div>
+              <div>
+                <label className="lbl" htmlFor="brandName">Brand name (optional)</label>
+                <input id="brandName" className="inp" placeholder="e.g. Rodent Control Renton" value={brandName}
+                  onChange={(e) => setBrandName(e.target.value)} disabled={running} maxLength={120} />
               </div>
               <div>
                 <label className="lbl" htmlFor="client">Client (optional)</label>

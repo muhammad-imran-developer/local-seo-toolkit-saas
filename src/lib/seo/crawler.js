@@ -2,6 +2,7 @@
 // sitemap detection and broken-link checking. Plain JS, cheerio parsing.
 import * as cheerio from 'cheerio';
 import { createHash } from 'node:crypto';
+import tls from 'node:tls';
 import { validatePublicUrl } from './ssrf.js';
 import { classifyUncheckedReason, BLOCKED_STATUSES } from '../reporting-exports.mjs';
 
@@ -314,7 +315,8 @@ async function fetchSitemapLocs(sitemapUrl, allowPrivateForTests = false) {
   const res = await fetchPage(sitemapUrl, { timeoutMs: 6000, maxBytes: MAX_HTML_BYTES, allowPrivateForTests });
   const body = res.html || res.text || '';
   const locs = [...body.matchAll(/<loc>\s*([^<\s]+)\s*<\/loc>/gi)].map((m) => m[1].trim());
-  return { res, locs, isIndex: /<sitemapindex/i.test(body), isUrlset: /<urlset/i.test(body) };
+  const hasImageEntries = /<image:image[\s>]/i.test(body) || /xmlns:image/i.test(body);
+  return { res, locs, isIndex: /<sitemapindex/i.test(body), isUrlset: /<urlset/i.test(body), hasImageEntries };
 }
 
 export async function getSitemapInfo(origin, robots, allowPrivateForTests = false) {
@@ -328,12 +330,15 @@ export async function getSitemapInfo(origin, robots, allowPrivateForTests = fals
   for (const candidate of unique) {
     lastUrl = candidate;
     try {
-      const { res, locs, isIndex, isUrlset } = await fetchSitemapLocs(candidate, allowPrivateForTests);
+      const { res, locs, isIndex, isUrlset, hasImageEntries } = await fetchSitemapLocs(candidate, allowPrivateForTests);
       lastStatus = res.status || 0;
       if (res.status === 200 && locs.length > 0) {
         let urlCount = locs.length;
         let urlCountIsPartial = false;
         let childCount = 0;
+        let pageUrls = isIndex ? [] : locs.slice(0, 200);
+        let imageSitemapPresent = Boolean(hasImageEntries) || /image/i.test(candidate);
+        let imageSitemapUrl = imageSitemapPresent ? candidate : '';
         if (isIndex) {
           childCount = locs.length;
           urlCountIsPartial = locs.length > 5;
@@ -343,21 +348,26 @@ export async function getSitemapInfo(origin, robots, allowPrivateForTests = fals
           );
           let counted = 0;
           let anyChild = false;
-          for (const childRes of childResults) {
+          locs.slice(0, 5).forEach((child, i) => {
+            const childRes = childResults[i];
+            if (/image/i.test(child)) { imageSitemapPresent = true; imageSitemapUrl = child; }
             if (childRes && childRes.res.status === 200) {
               counted += childRes.locs.length;
               anyChild = true;
+              if (childRes.hasImageEntries) { imageSitemapPresent = true; imageSitemapUrl = child; }
+              if (!/image/i.test(child)) pageUrls.push(...childRes.locs.slice(0, 200));
             }
-          }
+          });
+          pageUrls = [...new Set(pageUrls)].slice(0, 200);
           if (anyChild) urlCount = counted;
         }
-        return { found: true, url: res.url, status: res.status, urlCount, isIndex, validXml: Boolean(isIndex || isUrlset), urlCountIsPartial, childCount, sampleUrls: locs.slice(0, 20) };
+        return { found: true, url: res.url, status: res.status, urlCount, isIndex, validXml: Boolean(isIndex || isUrlset), urlCountIsPartial, childCount, sampleUrls: locs.slice(0, 20), urls: pageUrls, imageSitemapPresent, imageSitemapUrl };
       }
     } catch {
       // try next candidate
     }
   }
-  return { found: false, url: lastUrl, status: lastStatus, urlCount: 0, isIndex: false, validXml: false, urlCountIsPartial: false, childCount: 0, sampleUrls: [] };
+  return { found: false, url: lastUrl, status: lastStatus, urlCount: 0, isIndex: false, validXml: false, urlCountIsPartial: false, childCount: 0, sampleUrls: [], urls: [], imageSitemapPresent: false, imageSitemapUrl: '' };
 }
 
 // ------------------------------------------------------------- page analysis
@@ -420,6 +430,10 @@ export function analyzePage(fetched) {
   if (canonicalRaw) {
     try { canonical = new URL(canonicalRaw, url).toString(); } catch { canonical = canonicalRaw; }
   }
+  const metaDescriptionCount = $('meta[name="description" i]').length;
+  const authorMeta = metaContent('meta[name="author" i]');
+  const publishedTime = metaContent('meta[property="article:published_time" i]');
+  const modifiedTime = metaContent('meta[property="article:modified_time" i]');
   const robotsMeta = metaContent('meta[name="robots" i]');
   const viewport = metaContent('meta[name="viewport" i]');
   const lang = clean($('html').first().attr('lang') || '');
@@ -437,6 +451,22 @@ export function analyzePage(fetched) {
   let hasOpeningHoursSchema = false;
   let invalidJsonLdCount = 0;
   const localBusinessFields = { name: false, address: false, telephone: false, openingHours: false, geo: false };
+  const schemaDates = [];
+  let hasAuthorSchema = false;
+  const collectSchemaSignals = (node, depth = 0) => {
+    if (!node || depth > 6) return;
+    if (Array.isArray(node)) { node.forEach((n) => collectSchemaSignals(n, depth + 1)); return; }
+    if (typeof node === 'object') {
+      for (const k of ['datePublished', 'dateModified']) {
+        if (typeof node[k] === 'string' && node[k]) schemaDates.push(node[k]);
+      }
+      if (node.author) {
+        const authors = Array.isArray(node.author) ? node.author : [node.author];
+        if (authors.some((a) => typeof a === 'string' ? a.trim() : (a && (a.name || String(a['@type'] || '').toLowerCase() === 'person')))) hasAuthorSchema = true;
+      }
+      Object.values(node).forEach((v) => { if (v && typeof v === 'object') collectSchemaSignals(v, depth + 1); });
+    }
+  };
   const collectLocalFields = (node, depth = 0) => {
     if (!node || depth > 6) return;
     if (Array.isArray(node)) { node.forEach((n) => collectLocalFields(n, depth + 1)); return; }
@@ -459,6 +489,7 @@ export function analyzePage(fetched) {
       const parsed = JSON.parse(raw);
       collectSchemaTypes(parsed, schemaTypes);
       collectLocalFields(parsed);
+      collectSchemaSignals(parsed);
     } catch {
       invalidJsonLdCount += 1;
       // Malformed JSON-LD: still note a @type if one is visible.
@@ -478,6 +509,9 @@ export function analyzePage(fetched) {
   const imageItems = [];
   const missingAlt = [];
   let emptyAlt = 0;
+  let modernFormatCount = 0; let rasterCount = 0; let lazyCount = 0;
+  let dimensionsCount = 0; let genericFilenameCount = 0;
+  const GENERIC_IMG = /^(img|image|photo|picture|pic|dsc|pxl|screenshot|untitled|download|file|wp-image|attachment)[-_ ]?\d*$/i;
   $('img').each((_, el) => {
     const srcRaw = $(el).attr('src') || $(el).attr('data-src') || '';
     let src = srcRaw;
@@ -488,8 +522,19 @@ export function analyzePage(fetched) {
     } else if (clean(altAttr) === '') {
       emptyAlt += 1;
     }
+    const pathname = (() => { try { return new URL(src).pathname; } catch { return srcRaw; } })();
+    const ext = (pathname.match(/\.(webp|avif|jpe?g|png|gif|svg)(?:$|\?)/i) || [])[1]?.toLowerCase() || '';
+    if (['webp', 'avif'].includes(ext)) modernFormatCount += 1;
+    if (['webp', 'avif', 'jpg', 'jpeg', 'png', 'gif'].includes(ext)) rasterCount += 1;
+    const loading = ($(el).attr('loading') || '').toLowerCase();
+    if (loading === 'lazy') lazyCount += 1;
+    const width = $(el).attr('width') || ''; const height = $(el).attr('height') || '';
+    if (width && height) dimensionsCount += 1;
+    const base = decodeURIComponent(pathname.split('/').pop() || '').replace(/\.[a-z0-9]+$/i, '');
+    const genericFilename = GENERIC_IMG.test(base) || /^\d{4,}$/.test(base) || /^[a-f0-9]{16,}$/i.test(base);
+    if (genericFilename) genericFilenameCount += 1;
     if (imageItems.length < 100) {
-      imageItems.push({ src, alt: altAttr === undefined ? null : altAttr });
+      imageItems.push({ src, alt: altAttr === undefined ? null : altAttr, loading, width, height, ext, genericFilename });
     }
   });
   const imageTotal = $('img').length;
@@ -500,13 +545,23 @@ export function analyzePage(fetched) {
   const rawLinkVariants = []; // every spelling seen, for duplicate-URL detection
   const seenInternal = new Set();
   const seenExternal = new Set();
+  let anchorTotal = 0; let genericAnchorCount = 0;
+  let nofollowCount = 0; let sponsoredCount = 0; let ugcCount = 0;
+  const GENERIC_ANCHOR = /^(click here|here|read more|learn more|more|link|this|this page|go|visit|details|info|see more|view more|continue|next|previous|prev)$/i;
   $('a[href]').each((_, el) => {
+    const rel = ($(el).attr('rel') || '').toLowerCase();
+    if (/\bnofollow\b/.test(rel)) nofollowCount += 1;
+    if (/\bsponsored\b/.test(rel)) sponsoredCount += 1;
+    if (/\bugc\b/.test(rel)) ugcCount += 1;
+    const anchorText = clean($(el).text());
+    if (anchorText && GENERIC_ANCHOR.test(anchorText)) genericAnchorCount += 1;
     const href = ($(el).attr('href') || '').trim();
     if (!href || href.startsWith('#') || /^(mailto|tel|sms|javascript|data):/i.test(href)) return;
     let abs;
     try {
       const u = new URL(href, url);
       if (u.protocol !== 'http:' && u.protocol !== 'https:') return;
+      anchorTotal += 1;
       u.hash = '';
       abs = u.toString();
     } catch {
@@ -521,6 +576,31 @@ export function analyzePage(fetched) {
       external.push(abs);
     }
   });
+
+  // Phase 1 signals (read before scripts are stripped).
+  const analytics = {
+    ga4: /\bG-[A-Z0-9]{6,}\b/.test(html) || /googletagmanager\.com\/gtag\/js/i.test(html),
+    gtm: /\bGTM-[A-Z0-9]{4,}\b/.test(html) || /googletagmanager\.com\/gtm\.js/i.test(html),
+  };
+  const mixedContentUrls = [];
+  if (parsedUrl && parsedUrl.protocol === 'https:') {
+    $('img[src], script[src], link[href], iframe[src], source[src], video[src], audio[src]').each((_, el) => {
+      const v = ($(el).attr('src') || $(el).attr('href') || '').trim();
+      if (/^http:\/\//i.test(v) && mixedContentUrls.length < 20) mixedContentUrls.push(v);
+    });
+  }
+  const questionHeadings = [...h2, ...h3].filter((t) => /\?\s*$/.test(t) || /^(how|what|why|when|where|who|which|can|do|does|is|are)\b/i.test(t));
+  let directAnswerCount = 0;
+  $('h2, h3').each((_, el) => {
+    const t = clean($(el).text());
+    if (!(/\?\s*$/.test(t) || /^(how|what|why|when|where|who|which|can|do|does|is|are)\b/i.test(t))) return;
+    const para = clean($(el).nextAll('p').first().text());
+    const words = para ? para.split(/\s+/).length : 0;
+    if (words >= 10 && words <= 80) directAnswerCount += 1;
+  });
+  const hasFaqSection = [...h2, ...h3].some((t) => /faq|frequently asked/i.test(t))
+    || structuredData.some((t) => String(t).toLowerCase() === 'faqpage');
+  const hasAuthorByline = Boolean(authorMeta) || $('a[rel="author" i], [class*="author" i], [itemprop="author" i]').length > 0;
 
   // Body text
   $('script, style, noscript, svg').remove();
@@ -542,6 +622,8 @@ export function analyzePage(fetched) {
     ? createHash('sha256').update(bodyText.toLowerCase()).digest('hex').slice(0, 16)
     : '';
 
+  const credentialSignals = [...new Set((bodyText.match(/\b(certified|licensed|insured|accredited|years of experience|years' experience|\d+\+? years|award[- ]winning|bbb accredited|master plumber|board[- ]certified)\b/gi) || []).map((x) => x.toLowerCase()))];
+  const hasBylineText = /\b(by|written by|author:)\s+[A-Z][a-z]+\s+[A-Z][a-z]+\b/.test(bodyText.slice(0, 5000));
   const phones = [...new Set((bodyText.match(PHONE_RE) || []).map((p) => p.trim()))].slice(0, 10);
   const postalCodes = [...new Set(bodyText.match(ZIP_RE) || [])].slice(0, 10);
   const hasAddressTag = $('address').filter((_, el) => clean($(el).text()).length > 5).length > 0;
@@ -572,6 +654,7 @@ export function analyzePage(fetched) {
     titleLength: title.length,
     metaDescription,
     metaDescriptionLength: metaDescription.length,
+    metaDescriptionCount,
     h1,
     h2,
     h3,
@@ -587,14 +670,32 @@ export function analyzePage(fetched) {
     structuredData,
     invalidJsonLdCount,
     localBusinessFields,
-    images: { total: imageTotal, missingAlt: missingAlt.slice(0, 50), emptyAlt, items: imageItems },
+    images: {
+      total: imageTotal, missingAlt: missingAlt.slice(0, 50), emptyAlt, items: imageItems,
+      modernFormatCount, rasterCount, lazyCount, dimensionsCount, genericFilenameCount,
+    },
     links: {
       internal: internal.slice(0, 300),
       external: external.slice(0, 300),
       internalCount: internal.length,
       externalCount: external.length,
       rawVariants: rawLinkVariants,
+      anchorTotal, genericAnchorCount, nofollowCount, sponsoredCount, ugcCount,
     },
+    analytics,
+    mixedContentCount: mixedContentUrls.length,
+    mixedContentUrls,
+    questionHeadingCount: questionHeadings.length,
+    questionHeadings: questionHeadings.slice(0, 20),
+    directAnswerCount,
+    hasFaqSection,
+    authorSignals: {
+      authorMeta: Boolean(authorMeta), byline: hasAuthorByline || hasBylineText,
+      personSchema: structuredData.some((t) => String(t).toLowerCase() === 'person'),
+      authorSchema: hasAuthorSchema,
+    },
+    freshnessDates: [...new Set([publishedTime, modifiedTime, ...schemaDates].filter(Boolean))].slice(0, 10),
+    credentialSignals,
     wordCount,
     headingLevels: headingLevels.slice(0, 100),
     skippedHeadingLevels: [...new Set(skippedHeadingLevels)],
@@ -610,13 +711,56 @@ export function analyzePage(fetched) {
     hasOpeningHoursHint,
     https: parsedUrl ? parsedUrl.protocol === 'https:' : false,
     urlDepth,
+    crawlDepth: null,
     urlLength: url.length,
     hasUnderscores: pathname.includes('_'),
+    hasUppercaseUrl: /[A-Z]/.test(pathname),
+    queryParamCount: parsedUrl ? [...parsedUrl.searchParams.keys()].length : 0,
     responseTimeMs: fetched.responseTimeMs || 0,
     contentType: fetched.contentType || '',
     error: fetched.error || null,
     errorCode: fetched.errorCode || null,
   };
+}
+
+// ----------------------------------------------------------------------- SSL
+/**
+ * TLS certificate check for the audited host (SSRF-safe: host re-validated
+ * with validatePublicUrl before connecting; only host:443, SNI set).
+ * Never throws; timeouts/failures return checked:false (Not Tested).
+ */
+export async function checkSsl(hostname, { timeoutMs = 5000, allowPrivateForTests = false } = {}) {
+  const host = String(hostname || '').toLowerCase().replace(/\.$/, '');
+  if (!host) return { checked: false, valid: null, error: 'No hostname.' };
+  if (!allowPrivateForTests) {
+    const v = await validatePublicUrl(`https://${host}/`);
+    if (!v.ok) return { checked: false, valid: null, error: v.error || 'Host blocked by SSRF protection.' };
+  }
+  return new Promise((resolve) => {
+    let done = false;
+    const finish = (r) => { if (!done) { done = true; try { socket.destroy(); } catch { /* ignore */ } resolve(r); } };
+    const socket = tls.connect({ host, port: 443, servername: host, timeout: timeoutMs, rejectUnauthorized: false }, () => {
+      try {
+        const cert = socket.getPeerCertificate();
+        const validTo = cert && cert.valid_to ? new Date(cert.valid_to) : null;
+        const daysLeft = validTo && !Number.isNaN(validTo.getTime())
+          ? Math.floor((validTo.getTime() - Date.now()) / 86400000) : null;
+        finish({
+          checked: true,
+          valid: Boolean(socket.authorized) && (daysLeft === null || daysLeft >= 0),
+          authorized: Boolean(socket.authorized),
+          authorizationError: socket.authorizationError ? String(socket.authorizationError) : '',
+          expiresAt: validTo && !Number.isNaN(validTo.getTime()) ? validTo.toISOString() : '',
+          daysLeft,
+          issuer: (cert && cert.issuer && (cert.issuer.O || cert.issuer.CN)) || '',
+        });
+      } catch (err) {
+        finish({ checked: false, valid: null, error: `TLS check failed (${(err && err.message) || 'error'}).` });
+      }
+    });
+    socket.on('timeout', () => finish({ checked: false, valid: null, error: `TLS check timed out after ${Math.round(timeoutMs / 1000)}s.` }));
+    socket.on('error', (err) => finish({ checked: false, valid: null, error: `TLS connection failed (${(err && err.code) || (err && err.message) || 'network error'}).` }));
+  });
 }
 
 // --------------------------------------------------------------------- crawl
@@ -684,7 +828,7 @@ export async function crawlSite(startUrl, { limit = 50, deadlineMs = 45000, allo
   const sitemap = await getSitemapInfo(origin, robots, allowPrivateForTests);
 
   const pages = [];
-  const queue = [start];
+  const queue = [{ url: start, depth: 0 }];
   const queued = new Set([urlKey(start)]);
   const visited = new Set();
   const referrer = new Map(); // urlKey -> { url, fromPage }
@@ -702,7 +846,8 @@ export async function crawlSite(startUrl, { limit = 50, deadlineMs = 45000, allo
   while (queue.length > 0 && pages.length < pageLimit && Date.now() < deadlineAt) {
     const batch = [];
     while (queue.length > 0 && batch.length < 4 && pages.length + batch.length < pageLimit) {
-      const next = queue.shift();
+      const item = queue.shift();
+      const next = item.url;
       const key = urlKey(next);
       if (visited.has(key)) continue;
       // robots.txt check (never block the explicitly requested start page).
@@ -716,24 +861,26 @@ export async function crawlSite(startUrl, { limit = 50, deadlineMs = 45000, allo
         } catch { continue; }
       }
       visited.add(key);
-      batch.push(next);
+      batch.push(item);
     }
     if (batch.length === 0) break;
 
-    const results = await Promise.all(batch.map(async (target) => {
+    const results = await Promise.all(batch.map(async ({ url: target, depth }) => {
       const remaining = deadlineAt - Date.now();
       const fetched = await fetchPage(target, { timeoutMs: Math.max(2000, Math.min(10000, remaining)), allowPrivateForTests });
-      return { target, fetched };
+      return { target, depth, fetched };
     }));
 
-    for (const { target, fetched } of results) {
+    for (const { target, depth, fetched } of results) {
       if (pages.length === 0 && target === start) {
         finalUrl = fetched.url || start;
         try { allowedHost = normalizeHost(new URL(finalUrl).hostname); } catch { /* keep */ }
       }
       if (fetched.error && fetched.status === 0) {
         errors.push(`${target}: ${fetched.error}`);
-        pages.push(analyzePage(fetched));
+        const failedPage = analyzePage(fetched);
+        failedPage.crawlDepth = depth;
+        pages.push(failedPage);
         continue;
       }
       const isHtml = !fetched.contentType
@@ -744,6 +891,7 @@ export async function crawlSite(startUrl, { limit = 50, deadlineMs = 45000, allo
         continue;
       }
       const analysis = analyzePage(fetched);
+      analysis.crawlDepth = depth;
       pages.push(analysis);
       // The final URL may differ (redirect); mark it visited too.
       visited.add(urlKey(analysis.url));
@@ -759,7 +907,7 @@ export async function crawlSite(startUrl, { limit = 50, deadlineMs = 45000, allo
             && normalizeHost(new URL(link).hostname) !== normalizeHost(validation.url.hostname)) continue;
         } catch { continue; }
         queued.add(key);
-        queue.push(link);
+        queue.push({ url: link, depth: depth + 1 });
       }
       for (const link of analysis.links.external) {
         const key = urlKey(link);
@@ -885,7 +1033,63 @@ export async function crawlSite(startUrl, { limit = 50, deadlineMs = 45000, allo
         status: res.status,
         redirectsToHttps: res.url ? res.url.startsWith('https://') : false,
         finalUrl: res.url || '',
+        redirectHops: res.redirectHops || [],
       };
+    }
+  } catch { /* stays unchecked */ }
+
+  // ---- Phase 1 bounded checks: image sizes, sitemap URLs, SSL ----
+  // Image size sample: HEAD up to 30 unique images; unknown size (no
+  // content-length / error / timeout) is counted as unknown, never oversized.
+  const imageSrcs = [...new Set(pages.flatMap((pg) => ((pg.images && pg.images.items) || []).map((i) => i.src)).filter((src) => /^https?:\/\//i.test(src || '')))];
+  const imageSample = imageSrcs.slice(0, 30);
+  const imageSizeChecks = { sampled: 0, known: 0, unknown: 0, totalImages: imageSrcs.length, oversized: [] };
+  await runPool(imageSample, 8, async (src) => {
+    const res = await fetchPage(src, { timeoutMs: 4000, method: 'HEAD', allowPrivateForTests });
+    imageSizeChecks.sampled += 1;
+    const len = Number(res.headers && res.headers['content-length']);
+    if (res.status >= 200 && res.status < 400 && Number.isFinite(len) && len > 0) {
+      imageSizeChecks.known += 1;
+      if (len > 150 * 1024) imageSizeChecks.oversized.push({ src, bytes: len });
+    } else {
+      imageSizeChecks.unknown += 1;
+    }
+  }, deadlineAt);
+  imageSizeChecks.oversized.sort((a, b) => b.bytes - a.bytes);
+
+  // Sitemap URL sample: up to 10 sitemap URLs not already crawled get a
+  // bounded GET to detect noindex meta / redirects. Crawled sitemap URLs
+  // reuse crawl data. Timeouts/errors = unverified, never a fail.
+  const sitemapUrls = (sitemap.urls && sitemap.urls.length ? sitemap.urls : sitemap.sampleUrls) || [];
+  const sitemapUrlChecks = { checked: 0, total: sitemapUrls.length, noindex: [], redirects: [], unverified: 0 };
+  if (sitemap.found && sitemapUrls.length) {
+    const byKey2 = new Map(pages.map((pg) => [urlKey(pg.url), pg]));
+    const toFetch = [];
+    for (const u of sitemapUrls) {
+      const known = byKey2.get(urlKey(u));
+      if (known) {
+        sitemapUrlChecks.checked += 1;
+        if (/noindex/i.test(`${known.robotsMeta || ''} ${known.xRobotsTag || ''}`)) sitemapUrlChecks.noindex.push(u);
+        if ((known.redirectChain || []).length > 0) sitemapUrlChecks.redirects.push(u);
+      } else if (toFetch.length < 10) toFetch.push(u);
+    }
+    await runPool(toFetch, 5, async (u) => {
+      const res = await fetchPage(u, { timeoutMs: 4000, method: 'GET', maxBytes: 128 * 1024, allowPrivateForTests });
+      if (res.status === 0 || res.status >= 400) { sitemapUrlChecks.unverified += 1; return; }
+      sitemapUrlChecks.checked += 1;
+      if ((res.redirectChain || []).length > 0) sitemapUrlChecks.redirects.push(u);
+      const robotsMetaHit = /<meta[^>]+name\s*=\s*["']robots["'][^>]*content\s*=\s*["'][^"']*noindex/i.test(res.html || '')
+        || /noindex/i.test((res.headers && res.headers['x-robots-tag']) || '');
+      if (robotsMetaHit) sitemapUrlChecks.noindex.push(u);
+    }, deadlineAt);
+  }
+
+  // SSL validity/expiry (only for HTTPS final URL; bounded 5s).
+  let ssl = { checked: false, valid: null, error: 'Site is not served over HTTPS.' };
+  try {
+    const finalU2 = new URL(finalUrl);
+    if (finalU2.protocol === 'https:' && Date.now() < deadlineAt) {
+      ssl = await checkSsl(finalU2.hostname, { timeoutMs: 5000, allowPrivateForTests });
     }
   } catch { /* stays unchecked */ }
 
@@ -926,10 +1130,13 @@ export async function crawlSite(startUrl, { limit = 50, deadlineMs = 45000, allo
     canonicalChecks,
     canonicalUnchecked,
     httpsRedirect,
+    imageSizeChecks,
+    sitemapUrlChecks,
+    ssl,
     partial: partialReasons.length > 0,
     partialReasons,
     queueRemaining: queue.length,
-    queuedUrls: queue.slice(0, 100),
+    queuedUrls: queue.slice(0, 100).map((q) => q.url),
     crawlLimit: pageLimit,
     // Discovered = crawled + queued-not-crawled (robots-blocked excluded,
     // reported separately). Coverage is of discovered URLs, never a
