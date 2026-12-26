@@ -50,6 +50,13 @@ file **once, in this exact order**:
    `profiles.settings`, and RLS hardening (suspended users lose data
    access at the database level too).
 
+3. [`supabase/migrations/0003_fix_upsert_unique_indexes.sql`](supabase/migrations/0003_fix_upsert_unique_indexes.sql) —
+   full (non-partial) unique indexes so upserts match ON CONFLICT.
+4. [`supabase/migrations/0004_fix_client_id_text.sql`](supabase/migrations/0004_fix_client_id_text.sql) —
+   converts pre-existing uuid `client_id` FK columns (projects, websites,
+   business_profiles, seo_reports) to text; without it report/project sync
+   fails with "invalid input syntax for type uuid". Idempotent.
+
 Expected result for each: **Success. No rows returned.**
 
 Quick check afterwards (SQL Editor):

@@ -70,7 +70,8 @@ export function toCloudPayload(collection, row) {
       title: str(row.reportTitle || row.title) || 'Local SEO Audit Report',
       client_name: str(row.clientName), website_url: str(row.websiteUrl),
       company_name: str(row.companyName),
-      scores: row.score != null ? { overall: row.score } : obj(row.scores),
+      scores: (row.scores && Object.keys(obj(row.scores)).length) ? obj(row.scores)
+        : (row.score != null ? { overall: row.score } : {}),
       status: pick(row.status, ['draft', 'generated', 'sent'], 'generated') };
     case 'activity': return { ...base,
       action: str(row.action), entity_type: str(row.entityType), details: obj(row.details) };

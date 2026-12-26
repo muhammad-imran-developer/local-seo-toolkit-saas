@@ -6,9 +6,9 @@ import { useAuth, toast, Empty, Loading, ScoreRing } from '@/components/ui';
 import { list, add, remove, logActivity } from '@/lib/store';
 import { generateReportPdf } from '@/lib/pdf';
 import { downloadIssuesCsv, crawlCoverage } from '@/lib/reporting-exports.mjs';
+import { auditScore, auditScores, reportScores } from '@/lib/report-scores.mjs';
 
 const auditUrl = (a) => a?.url || a?.report?.url || a?.websiteUrl || '';
-const auditScore = (a) => a?.score ?? a?.report?.score ?? a?.report?.scores?.overall ?? null;
 const auditIssues = (a) => a?.issues || a?.report?.issues || [];
 
 export default function ReportsPage() {
@@ -53,7 +53,7 @@ export default function ReportsPage() {
       await generateReportPdf(payload);
       add('reports', { userId: user.id, auditId: audit.id, websiteUrl: payload.websiteUrl,
         reportTitle: payload.reportTitle, companyName: payload.companyName,
-        clientName: payload.clientName, score: auditScore(audit) });
+        clientName: payload.clientName, score: auditScore(audit), scores: auditScores(audit) });
       logActivity(user.id, `Generated PDF report for ${payload.websiteUrl}`);
       refresh(); toast('PDF report generated and downloaded.');
     } catch (e) { toast(e.message || 'PDF generation failed.', 'error'); }
@@ -155,7 +155,7 @@ export default function ReportsPage() {
                 <td style={{ fontWeight: 700 }}>{r.reportTitle || 'SEO Report'}{r.companyName ? <div style={{ fontSize: 12.5, color: 'var(--muted)', fontWeight: 500 }}>{r.companyName}</div> : null}</td>
                 <td style={{ wordBreak: 'break-all' }}>{r.websiteUrl || '—'}</td>
                 <td>{r.clientName || '—'}</td>
-                <td>{r.score != null ? Math.round(r.score) : '—'}</td>
+                <td>{(() => { const sc = reportScores(r, audits); return sc.overall != null ? <>{Math.round(sc.overall)}{sc.local != null ? <div style={{ fontSize: 12, color: 'var(--muted)' }}>Local {Math.round(sc.local)} · Tech {sc.technical != null ? Math.round(sc.technical) : '—'} · On-page {sc.onPage != null ? Math.round(sc.onPage) : '—'} · Content {sc.content != null ? Math.round(sc.content) : '—'}</div> : null}</> : '—'; })()}</td>
                 <td>{r.createdAt ? new Date(r.createdAt).toLocaleString() : '—'}</td>
                 <td><button className="btn-danger" onClick={() => { remove('reports', r.id); refresh(); toast('Report record deleted.'); }}>Delete</button></td>
               </tr>))}
