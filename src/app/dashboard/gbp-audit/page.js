@@ -42,7 +42,7 @@ export default function GbpAuditPage() {
   const [history, setHistory] = useState([]);
   const [current, setCurrent] = useState(null);
   const [running, setRunning] = useState(false);
-  // GBP Presence Check (website link se evidence)
+  // GBP Presence Check (evidence from the website link)
   const [presenceForm, setPresenceForm] = useState({ url: '', businessName: '', city: '' });
   const [presence, setPresence] = useState(null);
   const [presenceRunning, setPresenceRunning] = useState(false);
@@ -64,7 +64,7 @@ export default function GbpAuditPage() {
   async function runPresence(e) {
     e.preventDefault();
     const target = presenceForm.url.trim();
-    if (!target) { toast('Website link enter karein.', 'error'); return; }
+    if (!target) { toast('Please enter the website link.', 'error'); return; }
     setPresenceRunning(true);
     try {
       const res = await fetch('/api/gbp-presence', {
@@ -241,20 +241,20 @@ export default function GbpAuditPage() {
 
       {enabled && (
         <>
-          {/* GBP Presence Check — website link se evidence */}
+          {/* GBP Presence Check — evidence from the website link */}
           <form onSubmit={runPresence} className="card fade" style={{ padding: 24, marginBottom: 20 }}>
             <h2 style={{ fontWeight: 700, fontSize: 18, color: 'var(--ink)', display: 'flex', gap: 8, alignItems: 'center' }}>
-              <MapPin size={20} color="#2563eb" /> GBP Presence Check — website link se
+              <MapPin size={20} color="#2563eb" /> GBP Presence Check — from the website link
             </h2>
             <p style={{ color: 'var(--muted)', fontSize: 13.5, margin: '5px 0 14px', lineHeight: 1.65 }}>
-              Site ka link dein — hum website par Google Business Profile ke evidence check karte hain:
-              Google Maps / review links, Place ID, g.page link aur LocalBusiness schema.
+              Enter the website link — we check the website for Google Business Profile evidence:
+              Google Maps / review links, Place ID, g.page link and LocalBusiness schema.
             </p>
             <div style={{ background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', borderRadius: 12, padding: '12px 16px', fontSize: 13, lineHeight: 1.65, marginBottom: 16 }}>
-              <strong>Honest limit:</strong> Google Places API ke baghair koi tool website se 100% confirm nahi kar sakta
-              ke GBP bani hui hai ya nahi. Yeh check website ke evidence par verdict deta hai —
-              &quot;no evidence found&quot; ka matlab hai website profile se link nahi karti, profile phir bhi ho sakti hai.
-              Final confirm neechay manual verify links se Google par karein.
+              <strong>Honest limit:</strong> Without the Google Places API, no tool can confirm 100% from a website
+              whether a Google Business Profile exists or not. This check gives a verdict based on the evidence on the website —
+              &quot;no evidence found&quot; means the website does not link to a profile; a profile may still exist.
+              Use the manual verification links below to confirm on Google.
             </div>
             <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 14 }}>
               <div style={{ gridColumn: 'span 2' }}>
@@ -281,7 +281,7 @@ export default function GbpAuditPage() {
                 ? <><span className="spin" /> Checking website for GBP evidence…</>
                 : <><Search size={16} /> Check GBP evidence</>}
             </button>
-            {presenceRunning && <Loading variant="progress" text="Homepage aur contact/about page check ho raha hai…" />}
+            {presenceRunning && <Loading variant="progress" text="Checking the homepage and contact/about pages…" />}
 
             {presence && (
               <div style={{ marginTop: 20 }}>
@@ -303,7 +303,7 @@ export default function GbpAuditPage() {
 
                 <div style={{ overflowX: 'auto', marginTop: 16 }}>
                   <table>
-                    <thead><tr><th>Evidence</th><th>Found?</th><th>Value / link found</th><th>Matlab</th></tr></thead>
+                    <thead><tr><th>Evidence</th><th>Found?</th><th>Value / link found</th><th>What it means</th></tr></thead>
                     <tbody>
                       {presence.evidence.map((e) => (
                         <tr key={e.id}>
@@ -342,7 +342,7 @@ export default function GbpAuditPage() {
                       <ExternalLink size={14} /> Search on Google
                     </a>
                     <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
-                      Wahan business ki listing nazar aaye to GBP bani hui hai — yehi final confirm hai.
+                      If the business listing appears there, the Google Business Profile exists — that is the final confirmation.
                     </span>
                   </div>
                 )}

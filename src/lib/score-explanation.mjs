@@ -1,4 +1,4 @@
-// Score explanation: "score kam q hai, kia add karna hoga pora karne ke liye".
+// Score explanation: "why is the score low, and what must be added to reach full marks".
 // Pure module shared by audit UI + PDF. Uses per-check points recorded in
 // audit.scoreBreakdown.checks (new audits); old audits without per-check data
 // fall back to an issue-based explanation with an honest note. Not-tested

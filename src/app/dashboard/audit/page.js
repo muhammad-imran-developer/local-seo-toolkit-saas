@@ -60,7 +60,7 @@ function statusOk(v) {
 }
 const ISSUE_STATUSES = ['Pending', 'In Progress', 'Fixed'];
 
-// "Score kam q hai, kia add karna hoga pora karne ke liye" — per-category
+// "Why is the score low, and what must be added to reach full marks" — per-category
 // points breakdown with exact fix actions, biggest loss first.
 function ScoreExplanation({ audit }) {
   const exp = buildScoreExplanation(audit);
