@@ -5,6 +5,7 @@ import Shell from '@/components/Shell';
 import { useAuth, toast, Empty, Loading, ScoreRing } from '@/components/ui';
 import { list, add, remove, logActivity } from '@/lib/store';
 import { generateReportPdf } from '@/lib/pdf';
+import { downloadIssuesCsv, crawlCoverage } from '@/lib/reporting-exports.mjs';
 
 const auditUrl = (a) => a?.url || a?.report?.url || a?.websiteUrl || '';
 const auditScore = (a) => a?.score ?? a?.report?.score ?? a?.report?.scores?.overall ?? null;
@@ -125,9 +126,18 @@ export default function ReportsPage() {
                 <input className="inp" value={form.clientName} placeholder="Prepared for…"
                   onChange={e => set('clientName', e.target.value)} /></div>
             </div>
-            <button className="btn" style={{ marginTop: 18 }} onClick={generate} disabled={busy || !audit}>
-              {busy ? <span className="spin" /> : null}{busy ? 'Building PDF…' : 'Generate & download PDF'}
-            </button>
+            <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 18 }}>
+              <button className="btn" onClick={generate} disabled={busy || !audit}>
+                {busy ? <span className="spin" /> : null}{busy ? 'Building PDF…' : 'Generate & download PDF'}
+              </button>
+              <button type="button" className="btn-ghost" disabled={!audit}
+                onClick={() => { downloadIssuesCsv(audit.report || audit, { website: auditUrl(audit), auditDate: audit.createdAt }); toast('Full issue list CSV downloaded.'); }}>
+                Download issues CSV
+              </button>
+            </div>
+            {audit && (() => { const cov = crawlCoverage(audit.report || audit); return cov
+              ? <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 10 }}>{cov.label}. {cov.definition}</p>
+              : <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 10 }}>Crawl coverage: not recorded (older audit).</p>; })()}
             <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 10 }}>
               Branding defaults can be saved in <Link href="/dashboard/settings" style={{ color: '#2563eb', fontWeight: 700 }}>Settings</Link> so they pre-fill here.
             </p>

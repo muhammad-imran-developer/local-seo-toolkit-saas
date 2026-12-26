@@ -17,12 +17,13 @@ const EXAMPLES = {
   'Open Graph tags present': 'Example: <meta property="og:title" content="..."> <meta property="og:type" content="website"> <meta property="og:image" content="https://example.com/og.jpg">',
 };
 
-function issue({ name, checkId, url, explanation, why, solution, priority, category, count = 1, example = '' }) {
+function issue({ name, checkId, url, explanation, why, solution, priority, category, count = 1, example = '', links = undefined }) {
   const labels = checkId ? null : labelsForName(name);
   return {
     name, checkId: checkId || (labels && labels.id) || undefined,
     url: url || '', explanation, why, solution, priority, category, count,
     example: example || EXAMPLES[name] || (labels ? EXAMPLES[labels.pass] : '') || '',
+    ...(links && links.length ? { links } : {}),
   };
 }
 
@@ -98,6 +99,16 @@ export function buildAuditReport(crawl, opts = {}) {
       startUrl,
       finalUrl: (crawl && crawl.finalUrl) || startUrl,
       generatedAt: new Date().toISOString(),
+      crawlMeta: {
+        partial: false, partialReasons: [], queueRemaining: (crawl && crawl.queueRemaining) || 0,
+        queuedUrls: (crawl && crawl.queuedUrls) || [], pagesCrawled: 0,
+        crawlLimit: (crawl && crawl.crawlLimit) ?? opts.limit ?? null,
+        discoveredUrls: (crawl && crawl.discoveredUrls) || 0,
+        coveragePercent: 0,
+        robotsBlocked: (crawl && crawl.robotsBlocked) || [],
+        robotsBlockedCount: (crawl && crawl.robotsBlockedCount) || 0,
+        unverifiedLinks: (crawl && crawl.unverifiedLinks) || [],
+      },
     };
   }
 
@@ -426,31 +437,38 @@ export function buildAuditReport(crawl, opts = {}) {
     earnedFraction: brokenInternal.length === 0 ? 1 : Math.max(0, 1 - brokenInternal.length / 10),
     explanation: brokenInternal.length === 0
       ? `No broken internal links were found among the links checked${linkStats ? ` (${linkStats.internalChecked} additional internal link(s) status-checked beyond crawled pages)` : ''}.`
-      : `${brokenInternal.length} internal link(s) point to pages that return errors (e.g. ${brokenInternal[0].url} → HTTP ${brokenInternal[0].status || 'no response'}).`,
+      : `${brokenInternal.length} internal link(s) point to pages that return errors (e.g. ${brokenInternal[0].url} → HTTP ${brokenInternal[0].status}).`,
     why: 'Broken internal links waste crawl budget, leak ranking power, and send visitors to dead ends.',
     solution: 'Update each broken link to a live page, restore the missing page, or add a 301 redirect to the closest relevant page.',
     count: Math.max(1, brokenInternal.length),
   });
 
   const unverifiedLinks = (crawl && crawl.unverifiedLinks) || [];
-  if (unverifiedLinks.length > 0) {
+  const attemptedUnverified = unverifiedLinks.filter((l) => l.reason !== 'not checked');
+  const notCheckedLinks = unverifiedLinks.filter((l) => l.reason === 'not checked');
+  if (attemptedUnverified.length > 0) {
+    const reasonCounts = {};
+    for (const l of attemptedUnverified) reasonCounts[l.reason || 'other'] = (reasonCounts[l.reason || 'other'] || 0) + 1;
+    const reasonText = Object.entries(reasonCounts).map(([r, n]) => `${n} ${r}`).join(', ');
     issues.push(issue({
-      name: 'Some links could not be verified', url: unverifiedLinks[0].url,
-      explanation: `${unverifiedLinks.length} link(s) gave no response during checking (timeout/network), e.g. ${unverifiedLinks[0].url}. They are Not Tested — not counted as broken and not passed.`,
-      why: 'A timeout can mean a slow/blocking server rather than a dead link; counting it as broken would be a false critical.',
-      solution: 'Open the link manually or re-run the audit; fix only links that truly return 4xx/5xx.',
-      priority: 'not-tested', category: 'Links', count: unverifiedLinks.length,
+      name: 'Some links could not be verified', url: attemptedUnverified[0].url,
+      explanation: `${attemptedUnverified.length} link(s) could not be verified during checking (${reasonText}), e.g. ${attemptedUnverified[0].url} (${attemptedUnverified[0].reason || 'other'}). The complete list with the exact reason per link is in the Not Tested links section. They are Not Tested — not counted as broken and not passed.`,
+      why: 'A timeout or blocked request can mean a slow/blocking server rather than a dead link; counting it as broken would be a false critical.',
+      solution: 'Open each link manually or re-run the audit; fix only links that truly return 4xx/5xx.',
+      priority: 'not-tested', category: 'Links', count: attemptedUnverified.length,
+      links: attemptedUnverified,
     }));
   }
-  const internalUnchecked = linkStats ? Math.max(0, linkStats.internalTotal - linkStats.internalChecked) : 0;
-  const externalUnchecked = linkStats ? Math.max(0, linkStats.externalTotal - linkStats.externalChecked) : 0;
-  if (internalUnchecked > 0 || externalUnchecked > 0) {
+  const internalUnchecked = notCheckedLinks.filter((l) => l.type === 'internal').length;
+  const externalUnchecked = notCheckedLinks.filter((l) => l.type !== 'internal').length;
+  if (notCheckedLinks.length > 0) {
     issues.push(issue({
       name: 'Some links were not checked', url: startUrl,
-      explanation: `${internalUnchecked} internal and ${externalUnchecked} external discovered link(s) were not status-checked (check caps/time budget), so broken links among them are Not Tested, not passed.`,
+      explanation: `${internalUnchecked} internal and ${externalUnchecked} external discovered link(s) were not status-checked (check caps/time budget), so broken links among them are Not Tested, not passed. The complete list is in the Not Tested links section.`,
       why: 'Claiming "no broken links" without checking every link would be a false pass.',
       solution: 'Re-run with a smaller crawl limit, or check remaining links with the Broken Links tool.',
-      priority: 'not-tested', category: 'Links', count: internalUnchecked + externalUnchecked,
+      priority: 'not-tested', category: 'Links', count: notCheckedLinks.length,
+      links: notCheckedLinks,
     }));
   }
   const externalChecked = pages.some((p) => p.links && p.links.externalCount > 0);
@@ -461,7 +479,7 @@ export function buildAuditReport(crawl, opts = {}) {
       earnedFraction: brokenExternal.length === 0 ? 1 : Math.max(0, 1 - brokenExternal.length / 10),
       explanation: brokenExternal.length === 0
         ? `External links checked during the crawl are all reachable${linkStats ? ` (${linkStats.externalChecked} checked)` : ''}.`
-        : `${brokenExternal.length} external link(s) are broken (e.g. ${brokenExternal[0].url} → HTTP ${brokenExternal[0].status || 'no response'}).`,
+        : `${brokenExternal.length} external link(s) are broken (e.g. ${brokenExternal[0].url} → HTTP ${brokenExternal[0].status}).`,
       why: 'Dead outbound links look neglected and give visitors a poor experience.',
       solution: 'Replace or remove broken external links, or point them to the current live resource.',
       count: Math.max(1, brokenExternal.length),
@@ -967,6 +985,10 @@ export function buildAuditReport(crawl, opts = {}) {
     passed: issues.filter((i) => i.priority === 'passed').length,
     notTested: issues.filter((i) => i.priority === 'not-tested').length,
     pagesCrawled: pages.length,
+    // Verified broken only — Not Tested links are never in this count.
+    brokenLinks: brokenLinks.filter((b) => !b.unverified && b.status >= 400
+      && ![401, 403, 429].includes(b.status)).length,
+    unverifiedLinks: ((crawl && crawl.unverifiedLinks) || []).length,
   };
 
   const order = { critical: 0, warning: 1, 'not-tested': 2, passed: 3 };
@@ -999,7 +1021,17 @@ export function buildAuditReport(crawl, opts = {}) {
       queueRemaining: (crawl && crawl.queueRemaining) || 0,
       queuedUrls: (crawl && crawl.queuedUrls) || [],
       pagesCrawled: pages.length,
+      crawlLimit: (crawl && crawl.crawlLimit) ?? opts.limit ?? null,
+      discoveredUrls: (crawl && crawl.discoveredUrls)
+        ?? (pages.length + ((crawl && crawl.queueRemaining) || 0)),
+      coveragePercent: (() => {
+        const discovered = (crawl && crawl.discoveredUrls)
+          ?? (pages.length + ((crawl && crawl.queueRemaining) || 0));
+        return discovered > 0 ? Math.min(100, Math.round((pages.length / discovered) * 100)) : 100;
+      })(),
       robotsBlocked: (crawl && crawl.robotsBlocked) || [],
+      robotsBlockedCount: (crawl && crawl.robotsBlockedCount)
+        ?? ((crawl && crawl.robotsBlocked) || []).length,
       duplicateUrlVariants: (crawl && crawl.duplicateUrlVariants) || [],
       linkCheckStats: (crawl && crawl.linkCheckStats) || null,
       httpsRedirect: (crawl && crawl.httpsRedirect) || { checked: false },

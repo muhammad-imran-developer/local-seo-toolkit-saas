@@ -5,6 +5,7 @@
 // when a report is actually generated.
 
 import { resolveDisplayTitle } from './seo/issue-labels.mjs';
+import { crawlCoverage, unverifiedLinksOf, brokenLinkCount } from './reporting-exports.mjs';
 
 const NAVY = [15, 42, 74];
 const NAVY_LIGHT = [27, 68, 112];
@@ -307,7 +308,17 @@ export async function generateReportPdf(input = {}) {
   if (client) paragraph(`Prepared for: ${client}`, { size: 11, style: 'bold', gap: 1 });
   if (site) paragraph(`Website: ${site}`, { size: 10.5, color: NAVY_LIGHT, gap: 1 });
   paragraph(`Audit date: ${dateText}`, { size: 10.5, color: MUTED, gap: 1 });
-  paragraph(`Report generated: ${generatedText}`, { size: 10.5, color: MUTED, gap: 4 });
+  paragraph(`Report generated: ${generatedText}`, { size: 10.5, color: MUTED, gap: 1 });
+  const coverage = crawlCoverage(audit);
+  const metaForLimit = audit.crawlMeta || audit.report?.crawlMeta || null;
+  const pagesCrawledEarly = audit.summary?.pagesCrawled ?? metaForLimit?.pagesCrawled
+    ?? (Array.isArray(audit.pages) ? audit.pages.length : null);
+  paragraph(
+    `Crawl limit: ${metaForLimit?.crawlLimit ?? 'not recorded (older audit)'} page(s)`
+    + ` · Pages crawled: ${pagesCrawledEarly ?? 'not recorded'}`
+    + (coverage ? ` · ${coverage.label}` : ' · Crawl coverage: not recorded (older audit)'),
+    { size: 10.5, color: NAVY_LIGHT, style: 'bold', gap: 4 },
+  );
 
   /* ---------------- Score boxes ---------------- */
   const scoreDefs = [
@@ -359,6 +370,28 @@ export async function generateReportPdf(input = {}) {
   setColor(MUTED);
   doc.text(`${notTested.length} not tested`, MARGIN + 112, y);
   y += 6;
+  // Local SEO score + critical issues, prominent on page 1.
+  ensureSpace(14);
+  setFill(critical.length ? [254, 242, 242] : BG_SOFT);
+  setDraw(critical.length ? RED : LINE);
+  doc.setLineWidth(0.4);
+  doc.roundedRect(MARGIN, y, CONTENT_W, 11, 2, 2, 'FD');
+  doc.setFont('helvetica', 'bold');
+  doc.setFontSize(11);
+  setColor(NAVY);
+  const localScore = scores.local;
+  doc.text(
+    `Local SEO score: ${localScore != null && Number.isFinite(Number(localScore)) ? `${Math.round(Number(localScore))}/100` : 'not scored'}`,
+    MARGIN + 4, y + 7.2,
+  );
+  setColor(critical.length ? RED : GREEN);
+  doc.text(
+    critical.length
+      ? `${critical.length} critical issue(s) need attention`
+      : 'No critical issues',
+    PAGE_W - MARGIN - 4, y + 7.2, { align: 'right' },
+  );
+  y += 16;
 
   // Crawl coverage — always explicit; prominent warning when partial.
   // Scores/counts above are the saved audit's exact values, never recalculated.
@@ -368,12 +401,22 @@ export async function generateReportPdf(input = {}) {
   const queuedUrls = Array.isArray(crawlMeta.queuedUrls) ? crawlMeta.queuedUrls : [];
   const queueRemaining = crawlMeta.queueRemaining ?? queuedUrls.length;
   if (crawlMeta.partial) {
-    ensureSpace(30);
+    const reasons = (crawlMeta.partialReasons || []).join('; ');
+    doc.setFont('helvetica', 'normal');
+    doc.setFontSize(9.5);
+    const bannerLines = doc.splitTextToSize(
+      `${coverage ? `${coverage.label}. ` : ''}${pagesCrawled ?? '?'} page(s) were crawled and ${queueRemaining} queued URL(s) were not crawled` +
+      `${reasons ? ` (${reasons})` : ''}. Scores and issues in this report cover only the crawled pages; ` +
+      'uncrawled pages are Not Tested, not passed.',
+      CONTENT_W - 8,
+    );
+    const bannerH = 12 + bannerLines.length * 4.6 + 3;
+    ensureSpace(bannerH + 6);
     setFill([254, 243, 199]);
     setDraw(AMBER);
     doc.setLineWidth(0.4);
     const bannerY = y;
-    doc.roundedRect(MARGIN, bannerY, CONTENT_W, 24, 2, 2, 'FD');
+    doc.roundedRect(MARGIN, bannerY, CONTENT_W, bannerH, 2, 2, 'FD');
     doc.setFont('helvetica', 'bold');
     doc.setFontSize(11);
     setColor([146, 64, 14]);
@@ -381,15 +424,8 @@ export async function generateReportPdf(input = {}) {
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9.5);
     setColor(INK);
-    const reasons = (crawlMeta.partialReasons || []).join('; ');
-    const bannerLines = doc.splitTextToSize(
-      `${pagesCrawled ?? '?'} page(s) were crawled and ${queueRemaining} queued URL(s) were not crawled` +
-      `${reasons ? ` (${reasons})` : ''}. Scores and issues in this report cover only the crawled pages; ` +
-      'uncrawled pages are Not Tested, not passed.',
-      CONTENT_W - 8,
-    );
-    bannerLines.slice(0, 3).forEach((line, i) => doc.text(line, MARGIN + 4, bannerY + 13 + i * 4.6));
-    y = bannerY + 24 + 5;
+    bannerLines.forEach((line, i) => doc.text(line, MARGIN + 4, bannerY + 13 + i * 4.6));
+    y = bannerY + bannerH + 5;
     if (queuedUrls.length) {
       paragraph(`Uncrawled queued URLs (${queueRemaining} total, showing ${Math.min(queuedUrls.length, 20)}):`,
         { size: 9.5, style: 'bold', gap: 1 });
@@ -398,10 +434,23 @@ export async function generateReportPdf(input = {}) {
         paragraph(`…and ${queueRemaining - 20} more queued URL(s) not crawled.`, { size: 9, color: MUTED, indent: 6, gap: 3 });
       }
     }
+  } else if (coverage) {
+    paragraph(`${coverage.label}${queueRemaining ? `, ${queueRemaining} queued URL(s) not crawled` : ' — complete crawl of discovered URLs'}.`,
+      { size: 10, color: NAVY_LIGHT, style: 'bold', gap: 1.5 });
   } else if (pagesCrawled != null) {
-    paragraph(`Crawl coverage: ${pagesCrawled} page(s) crawled${queueRemaining ? `, ${queueRemaining} queued URL(s) not crawled` : ''}.`,
+    paragraph(`Pages crawled: ${pagesCrawled}. Crawl coverage: not recorded (older audit).`,
       { size: 9.5, color: MUTED, gap: 3 });
   }
+  if (coverage) {
+    paragraph(
+      `${coverage.definition}${coverage.robotsBlocked ? ` ${coverage.robotsBlocked} URL(s) were blocked by robots.txt and excluded.` : ''}`,
+      { size: 8.5, color: MUTED, gap: 3 },
+    );
+  }
+  paragraph(
+    `Verified broken links: ${brokenLinkCount(audit)} (Not Tested links below are never counted as broken).`,
+    { size: 9.5, color: MUTED, gap: 3 },
+  );
 
   const summaryText = typeof audit.summary === 'string'
     ? audit.summary
@@ -479,6 +528,32 @@ export async function generateReportPdf(input = {}) {
     notTested.forEach((issue) => issueBlock(issue, MUTED));
   } else {
     paragraph('Every planned check was completed in this audit.', { color: GREEN });
+  }
+
+  /* -------- Not Tested links: complete list with exact reasons -------- */
+  const unverified = unverifiedLinksOf(audit);
+  sectionTitle(`Not Tested Links — Complete List (${unverified.length})`, MUTED);
+  if (unverified.length) {
+    paragraph(
+      'Every link below could not be verified in this audit, with the exact reason. '
+      + 'These links are Not Tested: they are not counted as broken and not passed. '
+      + 'Open them manually or re-run the audit to verify.',
+      { size: 10, color: MUTED },
+    );
+    unverified.forEach((link, i) => {
+      ensureSpace(12);
+      paragraph(`${i + 1}. ${link.url}`, { size: 9.5, color: NAVY_LIGHT, indent: 4, gap: 0.8 });
+      paragraph(
+        `Reason: ${link.reason}${link.detail ? ` — ${link.detail}` : ''}`
+        + ` · Type: ${link.type}${link.status ? ` · HTTP ${link.status}` : ''}`
+        + (link.fromPage ? ` · Found on: ${link.fromPage}` : ''),
+        { size: 8.5, color: MUTED, indent: 10, gap: 2.2 },
+      );
+    });
+  } else if (metaForLimit) {
+    paragraph('No unverified links — every discovered link checked in this audit responded.', { color: GREEN });
+  } else {
+    paragraph('Not recorded for this older audit.', { color: MUTED });
   }
 
   /* ---------------- Recommended actions ---------------- */

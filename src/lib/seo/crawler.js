@@ -3,6 +3,7 @@
 import * as cheerio from 'cheerio';
 import { createHash } from 'node:crypto';
 import { validatePublicUrl } from './ssrf.js';
+import { classifyUncheckedReason, BLOCKED_STATUSES } from '../reporting-exports.mjs';
 
 export const BOT_UA = 'LocalSEOToolkitBot/1.0 (+https://localseotoolkit.app/bot)';
 const MAX_HTML_BYTES = 2 * 1024 * 1024; // ~2MB cap per page
@@ -98,7 +99,7 @@ export async function fetchPage(url, { timeoutMs = 10000, method = 'GET', maxByt
       return {
         url: current, status: 0, redirectChain, redirectHops, redirectLoop: false, headers: {}, html: '', text: '',
         contentType: '', responseTimeMs: Date.now() - started,
-        error: validation.error || 'URL blocked by SSRF protection.',
+        error: validation.error || 'URL blocked by SSRF protection.', errorCode: 'BLOCKED_SSRF',
       };
     }
     current = validation.url.toString();
@@ -133,6 +134,7 @@ export async function fetchPage(url, { timeoutMs = 10000, method = 'GET', maxByt
       return {
         url: current, status: 0, redirectChain, redirectHops, redirectLoop: false, headers: {}, html: '', text: '',
         contentType: '', responseTimeMs: Date.now() - started,
+        errorCode: timedOut ? 'TIMEOUT' : ((err && err.cause && err.cause.code) || (err && err.code) || 'NETWORK_ERROR'),
         error: timedOut
           ? `Request timed out after ${Math.round(timeoutMs / 1000)}s.`
           : `Could not fetch the page (${(err && err.cause && err.cause.code) || (err && err.message) || 'network error'}).`,
@@ -613,6 +615,7 @@ export function analyzePage(fetched) {
     responseTimeMs: fetched.responseTimeMs || 0,
     contentType: fetched.contentType || '',
     error: fetched.error || null,
+    errorCode: fetched.errorCode || null,
   };
 }
 
@@ -669,7 +672,9 @@ export async function crawlSite(startUrl, { limit = 50, deadlineMs = 45000, allo
     return {
       startUrl: String(startUrl || ''), finalUrl: '', robots: { found: false, disallowedCount: 0, content: '' },
       sitemap: { found: false, url: '', status: 0, urlCount: 0 },
-      pages: [], brokenLinks: [], crawledCount: 0, errors: [validation.error],
+      pages: [], brokenLinks: [], unverifiedLinks: [], crawledCount: 0, errors: [validation.error],
+      crawlLimit: pageLimit, discoveredUrls: 0, queueRemaining: 0, queuedUrls: [],
+      robotsBlocked: [], partial: false, partialReasons: [],
     };
   }
   const start = validation.url.toString();
@@ -768,14 +773,25 @@ export async function crawlSite(startUrl, { limit = 50, deadlineMs = 45000, allo
   const brokenLinks = [];
   const unverifiedLinks = [];
   const brokenSeen = new Set();
-  const addBroken = (url, status, fromPage, type, unverified = false) => {
+  // Verified-broken vs Not Tested are strictly separate: no-response and
+  // blocked (401/403/429) links are unverified with an exact reason and
+  // are NEVER counted as broken.
+  const addBroken = (url, status, fromPage, type, meta = {}) => {
     const key = urlKey(url);
     if (brokenSeen.has(key)) return;
     brokenSeen.add(key);
-    // Status 0 = timeout/network failure: NOT proof the link is broken.
-    // Keep it separate so scores never punish unverified links.
-    if (status === 0 && unverified) unverifiedLinks.push({ url, status, fromPage, type, unverified: true });
-    else brokenLinks.push({ url, status, fromPage, type, unverified: false });
+    const unverified = meta.unverified ?? (status === 0 || BLOCKED_STATUSES.includes(status));
+    if (unverified) {
+      const classified = meta.reason
+        ? { reason: meta.reason, detail: meta.detail || '' }
+        : classifyUncheckedReason({ status, error: meta.error, errorCode: meta.errorCode });
+      unverifiedLinks.push({
+        url, status, fromPage, type, unverified: true,
+        reason: classified.reason, detail: classified.detail,
+      });
+    } else {
+      brokenLinks.push({ url, status, fromPage, type, unverified: false });
+    }
   };
 
   const crawledKeys = new Set();
@@ -783,7 +799,8 @@ export async function crawlSite(startUrl, { limit = 50, deadlineMs = 45000, allo
     crawledKeys.add(urlKey(page.url));
     if (page.status >= 400 || page.status === 0) {
       const ref = referrer.get(urlKey(page.url));
-      addBroken(page.url, page.status, ref ? ref.fromPage : start, 'internal');
+      addBroken(page.url, page.status, ref ? ref.fromPage : start, 'internal',
+        { error: page.error, errorCode: page.errorCode });
     }
   }
 
@@ -808,16 +825,31 @@ export async function crawlSite(startUrl, { limit = 50, deadlineMs = 45000, allo
   // Link checks share whatever is left of the crawl time budget so the
   // whole crawl stays inside the API route's maxDuration.
   const linkCheckStats = { internalChecked: 0, internalTotal: uncheckedInternal.length, externalChecked: 0, externalTotal: uncheckedExternal.length };
-  await runPool(uncheckedInternal.slice(0, 40), 8, async (ref) => {
+  const attemptedLinks = new Set();
+  const checkRef = async (ref, type) => {
+    attemptedLinks.add(urlKey(ref.url));
     const res = await checkLinkStatus(ref.url, allowPrivateForTests);
-    linkCheckStats.internalChecked += 1;
-    if (res.status >= 400 || res.status === 0) addBroken(ref.url, res.status, ref.fromPage, 'internal', res.status === 0);
-  }, deadlineAt);
-  await runPool(uncheckedExternal.slice(0, 60), 8, async (ref) => {
-    const res = await checkLinkStatus(ref.url, allowPrivateForTests);
-    linkCheckStats.externalChecked += 1;
-    if (res.status >= 400 || res.status === 0) addBroken(ref.url, res.status, ref.fromPage, 'external', res.status === 0);
-  }, deadlineAt);
+    if (type === 'internal') linkCheckStats.internalChecked += 1;
+    else linkCheckStats.externalChecked += 1;
+    if (res.status >= 400 || res.status === 0) {
+      addBroken(ref.url, res.status, ref.fromPage, type,
+        { error: res.error, errorCode: res.errorCode });
+    }
+  };
+  await runPool(uncheckedInternal.slice(0, 40), 8, (ref) => checkRef(ref, 'internal'), deadlineAt);
+  await runPool(uncheckedExternal.slice(0, 60), 8, (ref) => checkRef(ref, 'external'), deadlineAt);
+  // Complete Not Tested list: every discovered link that was not checked
+  // (check cap / time budget) is listed with that exact reason.
+  for (const [refs, type] of [[uncheckedInternal, 'internal'], [uncheckedExternal, 'external']]) {
+    for (const ref of refs) {
+      if (attemptedLinks.has(urlKey(ref.url))) continue;
+      addBroken(ref.url, 0, ref.fromPage, type, {
+        unverified: true,
+        reason: 'not checked',
+        detail: 'Not status-checked: the link-check limit/time budget for this audit was reached.',
+      });
+    }
+  }
 
   // Canonical target verification: cross-page canonicals whose target was
   // not crawled get a real HEAD check (max 20, within remaining budget).
@@ -898,5 +930,11 @@ export async function crawlSite(startUrl, { limit = 50, deadlineMs = 45000, allo
     partialReasons,
     queueRemaining: queue.length,
     queuedUrls: queue.slice(0, 100),
+    crawlLimit: pageLimit,
+    // Discovered = crawled + queued-not-crawled (robots-blocked excluded,
+    // reported separately). Coverage is of discovered URLs, never a
+    // claim about the entire website.
+    discoveredUrls: pages.length + queue.length,
+    robotsBlockedCount: robotsBlocked.length,
   };
 }

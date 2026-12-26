@@ -147,6 +147,7 @@ export default function DashboardPage() {
         userId: user.id, type: 'website', url: r.url || url,
         scores: r.scores, issues: r.issues || [], summary: r.summary || {},
         pages: (r.pages || []).slice(0, 50), brokenLinks: r.brokenLinks || [],
+        crawlMeta: r.crawlMeta || null, scoreBreakdown: r.scoreBreakdown || null,
         robots: r.robots, sitemap: r.sitemap, clientId: '', projectId: '', issueStatus: {},
       });
       logActivity(user.id, 'Ran quick website audit for ' + url + ' (score ' + (r.scores?.overall ?? '—') + ')');

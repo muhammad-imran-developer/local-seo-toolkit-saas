@@ -5,6 +5,7 @@ import Shell from '@/components/Shell';
 import { useAuth, toast, ScoreRing, Empty, Loading, IssueList } from '@/components/ui';
 import { list, add, update, remove, logActivity, getSettings, usageToday } from '@/lib/store';
 import { compareAudits } from '@/lib/audit-compare.mjs';
+import { crawlCoverage, unverifiedLinksOf, verifiedBrokenLinks, downloadIssuesCsv } from '@/lib/reporting-exports.mjs';
 
 function fmtDate(iso) {
   if (!iso) return '—';
@@ -135,6 +136,7 @@ export default function AuditPage() {
         scores: r.scores, issues: r.issues || [], summary: r.summary || {},
         pages: (r.pages || []).slice(0, 50).map(trimPage),
         brokenLinks: (r.brokenLinks || []).slice(0, 100),
+        crawlMeta: r.crawlMeta || null, scoreBreakdown: r.scoreBreakdown || null,
         robots: r.robots, sitemap: r.sitemap,
         clientId: clientId || '', projectId: projectId || '', issueStatus: {},
       });
@@ -188,7 +190,9 @@ export default function AuditPage() {
     ['Pages crawled', aA.summary?.pagesCrawled, aB.summary?.pagesCrawled, true],
   ] : [];
 
-  const brokenLinks = current?.brokenLinks || [];
+  const brokenLinks = current ? verifiedBrokenLinks(current) : [];
+  const unverifiedLinks = current ? unverifiedLinksOf(current) : [];
+  const coverage = current ? crawlCoverage(current) : null;
   const pages = current?.pages || [];
 
   return (
@@ -263,9 +267,18 @@ export default function AuditPage() {
                       <span className="badge b-gray">{brokenLinks.length} broken links</span>
                       {(current.summary?.notTested ?? 0) > 0 && <span className="badge b-gray">{current.summary.notTested} not tested</span>}
                       {current.crawlMeta?.partial && <span className="badge b-warn" title={(current.crawlMeta.partialReasons || []).join('; ')}>Partial crawl</span>}
+                      {coverage
+                        ? <span className="badge b-info" title={coverage.definition}>{coverage.label}</span>
+                        : <span className="badge b-gray">Crawl coverage: not recorded (older audit)</span>}
+                      {unverifiedLinks.length > 0 && <span className="badge b-gray">{unverifiedLinks.length} not tested link(s)</span>}
                     </div>
                   </div>
-                  <Link href="/dashboard/reports" className="btn-ghost" style={{ textDecoration: 'none' }}>Create PDF report</Link>
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap' }}>
+                    <button type="button" className="btn-ghost" onClick={() => { downloadIssuesCsv(current); toast('Full issue list CSV downloaded.'); }}>
+                      Download issues CSV
+                    </button>
+                    <Link href="/dashboard/reports" className="btn-ghost" style={{ textDecoration: 'none' }}>Create PDF report</Link>
+                  </div>
                 </div>
                 <div style={{ display: 'flex', gap: 18, flexWrap: 'wrap', justifyContent: 'space-around', marginTop: 24 }}>
                   <ScoreRing score={current.scores?.overall} label="Overall" size={124} />
@@ -274,6 +287,28 @@ export default function AuditPage() {
                   <ScoreRing score={current.scores?.content} label="Content" />
                   <ScoreRing score={current.scores?.local} label="Local" />
                 </div>
+                <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 20 }}>
+                  <span className="badge b-info" style={{ fontSize: 14, padding: '8px 14px' }}>
+                    Local SEO score: {current.scores?.local ?? '—'}/100
+                  </span>
+                  <span className={'badge ' + ((current.summary?.critical ?? 0) > 0 ? 'b-crit' : 'b-pass')} style={{ fontSize: 14, padding: '8px 14px' }}>
+                    {(current.summary?.critical ?? 0) > 0
+                      ? `${current.summary.critical} critical issue(s) need attention`
+                      : 'No critical issues'}
+                  </span>
+                  <span className="badge b-gray" style={{ fontSize: 14, padding: '8px 14px' }}>
+                    Crawl limit: {current.crawlMeta?.crawlLimit ?? 'not recorded (older audit)'}
+                    {' · '}Pages crawled: {current.summary?.pagesCrawled ?? pages.length}
+                  </span>
+                </div>
+                {coverage && (
+                  <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 10, lineHeight: 1.6 }}>
+                    <strong style={{ color: 'var(--ink)' }}>{coverage.label}</strong>
+                    {coverage.queued > 0 ? ` — ${coverage.queued} queued URL(s) were not crawled.` : ' — complete crawl of discovered URLs.'}
+                    {' '}{coverage.definition}
+                    {coverage.robotsBlocked > 0 ? ` ${coverage.robotsBlocked} URL(s) were blocked by robots.txt and excluded.` : ''}
+                  </p>
+                )}
                 {current.scoreBreakdown?.formula && (
                   <details style={{ marginTop: 18, fontSize: 13, color: 'var(--muted)' }}>
                     <summary style={{ cursor: 'pointer', fontWeight: 600 }}>How is this score calculated?</summary>
@@ -399,6 +434,38 @@ export default function AuditPage() {
                           </tr>
                         );
                       })}
+                    </tbody>
+                  </table>
+                )}
+              </div>
+              {/* Not Tested links — complete list with exact reasons */}
+              <div className="card" style={{ padding: 24, marginBottom: 20, overflowX: 'auto' }}>
+                <h3 style={{ fontWeight: 700, fontSize: 16, color: 'var(--ink)', marginBottom: 8 }}>
+                  Not Tested links — complete list ({unverifiedLinks.length})
+                </h3>
+                <p style={{ color: 'var(--muted)', fontSize: 13.5, marginBottom: 14 }}>
+                  These links could not be verified, so they are <strong>not counted as broken</strong> and not passed.
+                  The exact reason for each link is shown below; the CSV export includes every row.
+                </p>
+                {unverifiedLinks.length === 0 ? (
+                  <p style={{ fontSize: 14 }}>
+                    {current.crawlMeta
+                      ? <><span className="badge b-pass">None</span>{' '}<span style={{ color: 'var(--muted)' }}>Every discovered link checked in this audit responded.</span></>
+                      : <span style={{ color: 'var(--muted)' }}>Not recorded for this older audit.</span>}
+                  </p>
+                ) : (
+                  <table>
+                    <thead><tr><th>URL</th><th>Found on</th><th>Type</th><th>Reason</th><th>Detail</th></tr></thead>
+                    <tbody>
+                      {unverifiedLinks.map((l, idx) => (
+                        <tr key={idx}>
+                          <td style={{ wordBreak: 'break-all', color: '#2563eb', maxWidth: 340 }}>{l.url}</td>
+                          <td style={{ wordBreak: 'break-all', maxWidth: 280 }}>{l.fromPage || '—'}</td>
+                          <td><span className="badge b-gray">{l.type}</span></td>
+                          <td><span className="badge b-warn">{l.reason}</span>{l.status ? <div style={{ fontSize: 12, color: 'var(--muted)', marginTop: 4 }}>HTTP {l.status}</div> : null}</td>
+                          <td style={{ maxWidth: 300, fontSize: 13, color: 'var(--muted)' }}>{l.detail || '—'}</td>
+                        </tr>
+                      ))}
                     </tbody>
                   </table>
                 )}

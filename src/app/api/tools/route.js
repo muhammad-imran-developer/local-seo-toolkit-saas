@@ -127,8 +127,12 @@ export async function POST(req) {
             tool, url: target, finalUrl: crawl.finalUrl, pagesCrawled: crawl.crawledCount,
             brokenLinks: crawl.brokenLinks,
             brokenInternal: internal, brokenExternal: external,
+            // Not Tested links (timeout/blocked/not checked) with exact
+            // reasons — never included in the broken counts above.
+            unverifiedLinks: crawl.unverifiedLinks || [],
             summary: {
               total: crawl.brokenLinks.length, internal: internal.length, external: external.length,
+              unverified: (crawl.unverifiedLinks || []).length,
             },
             checks: [
               check('No broken internal links', internal.length === 0,
