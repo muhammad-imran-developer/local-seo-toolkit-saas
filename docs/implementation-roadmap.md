@@ -49,5 +49,17 @@ Risk avoided: no RLS/auth/admin changes.
 2. Audit UI: scorecard /10 RAG + element detail, manual data entry (AI/authority/social/competitor gap), subsection numbering incl gaps (1.10/3.4/4.4/05 shown as template-gap notes, not omitted silently).
 3. GBP 24 factors + 11 metrics UI; Schema @graph generator upgrade.
 4. Citations seed + tracker; Off-page tracker; client integration (projects page sections / new dashboard pages in existing nav style).
-5. PDF Master format + sample rodent PDF verify; CSV intact.
+5. PDF Master format + sample rodent PDF verify; CSV intact. DONE 2026-12-26:
+   cover (Prepared For/Industry/Location/Prepared By/Audit+Report Date/
+   confidentiality), exec top-9, 32-element /10 RAG scorecard by 4 groups
+   (group averages scored-only, gap notes 1.10/3.4/4.4/05/06, calculation
+   note, old-audit derived scorecard labelled approximate), per-element
+   Analysis/Recommendations/Guidelines, manual-data + GBP 24-factor sections
+   labelled Manual with source/date (Unavailable otherwise), 90-day roadmap
+   (Fix Foundation / Build Authority / Scale & Measure), conclusion + 90-day
+   revisit; honesty sections kept. Reports page gained Prepared For /
+   Industry / Location inputs (client defaults, persisted in report row).
+   Sample: `sample-reports/rodent-master-audit-2026-12-26.pdf` (fresh live
+   audit, limit 15, partial crawl labelled).
 6. Final regression: all suites, real sites, build, deploy, health, old reports.
+   DONE 2026-12-26 (see commit; browser/visual click-through NOT TESTED here).

@@ -14,17 +14,19 @@ const auditIssues = (a) => a?.issues || a?.report?.issues || [];
 export default function ReportsPage() {
   const user = useAuth();
   const [audits, setAudits] = useState([]);
+  const [clients, setClients] = useState([]);
   const [competitors, setCompetitors] = useState([]);
   const [history, setHistory] = useState([]);
   const [auditId, setAuditId] = useState('');
   const [competitorId, setCompetitorId] = useState('');
-  const [form, setForm] = useState({ reportTitle: '', companyName: '', logoUrl: '', contact: '', clientName: '' });
+  const [form, setForm] = useState({ reportTitle: '', companyName: '', logoUrl: '', contact: '', clientName: '', industry: '', location: '' });
   const [busy, setBusy] = useState(false);
 
   const refresh = () => {
     if (!user) return;
     const a = list('audits', user.id);
-    setAudits(a); setCompetitors(list('competitors', user.id)); setHistory(list('reports', user.id));
+    setAudits(a); setClients(list('clients', user.id));
+    setCompetitors(list('competitors', user.id)); setHistory(list('reports', user.id));
     if (a.length && !auditId) setAuditId(a[0].id);
   };
   useEffect(refresh, [user]);
@@ -39,21 +41,42 @@ export default function ReportsPage() {
   const audit = audits.find(a => a.id === auditId);
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
+  // Cover defaults from the audit's client (Prepared For / Location) when
+  // those fields are still empty — the user can overwrite them any time.
+  useEffect(() => {
+    if (!audit?.clientId) return;
+    const client = clients.find(c => c.id === audit.clientId);
+    if (!client) return;
+    setForm(f => ({ ...f,
+      clientName: f.clientName || client.company || client.name || '',
+      industry: f.industry || client.industry || '',
+      location: f.location || client.city || client.address || '' }));
+  }, [auditId, clients]);
+
   const generate = async () => {
     if (!audit) return toast('Select a saved audit first.', 'error');
     setBusy(true);
     try {
       const competitor = competitors.find(c => c.id === competitorId) || null;
+      // Attach the latest GBP manual checklist for the same website, if any,
+      // so the Master PDF includes the 24-factor section (labelled Manual).
+      const hostOf = (u) => { try { return new URL(u).hostname.replace(/^www\./, ''); } catch { return ''; } };
+      const siteHost = hostOf(auditUrl(audit));
+      const gbpAudit = audits.find(a => a.type === 'gbp' && a.gbpFactors && siteHost && hostOf(a.url) === siteHost) || null;
       const payload = {
         reportTitle: form.reportTitle.trim() || 'Local SEO Audit Report',
         companyName: form.companyName.trim(), logoUrl: form.logoUrl.trim(),
         contact: form.contact.trim(), clientName: form.clientName.trim(),
-        websiteUrl: auditUrl(audit), audit: audit.report || audit, competitor,
+        preparedFor: form.clientName.trim(), industry: form.industry.trim(),
+        location: form.location.trim(), preparedBy: form.companyName.trim(),
+        websiteUrl: auditUrl(audit), audit: audit.report || audit, competitor, gbpAudit,
       };
       await generateReportPdf(payload);
       add('reports', { userId: user.id, auditId: audit.id, websiteUrl: payload.websiteUrl,
         reportTitle: payload.reportTitle, companyName: payload.companyName,
-        clientName: payload.clientName, score: auditScore(audit), scores: auditScores(audit) });
+        clientName: payload.clientName, preparedFor: payload.preparedFor,
+        industry: payload.industry, location: payload.location, preparedBy: payload.preparedBy,
+        score: auditScore(audit), scores: auditScores(audit) });
       logActivity(user.id, `Generated PDF report for ${payload.websiteUrl}`);
       refresh(); toast('PDF report generated and downloaded.');
     } catch (e) { toast(e.message || 'PDF generation failed.', 'error'); }
@@ -122,10 +145,20 @@ export default function ReportsPage() {
               <div><label className="lbl">Contact (email / phone)</label>
                 <input className="inp" value={form.contact} placeholder="hello@youragency.com"
                   onChange={e => set('contact', e.target.value)} /></div>
-              <div><label className="lbl">Client name</label>
-                <input className="inp" value={form.clientName} placeholder="Prepared for…"
+              <div><label className="lbl">Prepared for (client name)</label>
+                <input className="inp" value={form.clientName} placeholder="Prepared for… (defaults from the audit's client)"
                   onChange={e => set('clientName', e.target.value)} /></div>
+              <div><label className="lbl">Industry (cover page, optional)</label>
+                <input className="inp" value={form.industry} placeholder="e.g. Pest control"
+                  onChange={e => set('industry', e.target.value)} /></div>
+              <div><label className="lbl">Location (cover page, optional)</label>
+                <input className="inp" value={form.location} placeholder="e.g. Renton, WA (defaults from the client's city)"
+                  onChange={e => set('location', e.target.value)} /></div>
             </div>
+            <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 10 }}>
+              Master PDF: cover page, executive-summary top-9, 32-element scorecard, per-element
+              analysis/recommendations/guidelines, manual-data sections, 90-day roadmap and conclusion.
+            </p>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 18 }}>
               <button className="btn" onClick={generate} disabled={busy || !audit}>
                 {busy ? <span className="spin" /> : null}{busy ? 'Building PDF…' : 'Generate & download PDF'}
