@@ -5,6 +5,7 @@ import Shell from '@/components/Shell';
 import { useAuth, toast, ScoreRing, Empty, Loading, ConfirmDialog } from '@/components/ui';
 import { list, add, remove, logActivity, getSettings, usageToday } from '@/lib/store';
 import { gbpChecklistScore } from '@/lib/content';
+import { GBP_FACTORS, GBP_METRICS, GBP_MANUAL_LABEL, normalizeGbpFactors, gbpFactorScore, validateGbpMetrics, gbpMetricsList } from '@/lib/gbp-factors';
 import { MapPin, Search, ExternalLink } from 'lucide-react';
 
 function fmtDate(iso) {
@@ -46,6 +47,11 @@ export default function GbpAuditPage() {
   const [presence, setPresence] = useState(null);
   const [presenceRunning, setPresenceRunning] = useState(false);
   const [presenceHistory, setPresenceHistory] = useState([]);
+  // Phase 3: 24 GMB factors + 11 metrics (manual entry only)
+  const [factors, setFactors] = useState(() => normalizeGbpFactors([]));
+  const [metrics, setMetrics] = useState({});
+  const setFactor = (id, patch) => setFactors((fs) => fs.map((f) => (f.id === id ? { ...f, ...patch } : f)));
+  const liveFactorScore = gbpFactorScore(factors);
 
   function refresh(uid) {
     const all = list('audits', uid).filter((a) => a.type === 'gbp');
@@ -113,7 +119,7 @@ export default function GbpAuditPage() {
     const id = new URLSearchParams(window.location.search).get('id');
     if (id) {
       const found = audits.find((a) => a.id === id);
-      if (found) { setCurrent(found); if (found.form) setForm({ ...EMPTY_FORM, ...found.form }); }
+      if (found) { setCurrent(found); if (found.form) setForm({ ...EMPTY_FORM, ...found.form }); setFactors(normalizeGbpFactors(found.gbpFactors)); setMetrics(found.gbpMetrics || {}); }
     }
   }, [user]);
 
@@ -129,6 +135,10 @@ export default function GbpAuditPage() {
     if (!form.primaryCategory.trim()) { toast('Enter the primary GBP category.', 'error'); return; }
     const rating = form.avgRating === '' ? null : Number(form.avgRating);
     if (rating != null && (isNaN(rating) || rating < 0 || rating > 5)) { toast('Average rating must be between 0 and 5.', 'error'); return; }
+    const metricCheck = validateGbpMetrics(metrics);
+    if (metricCheck.errors.length) { toast(metricCheck.errors[0], 'error'); return; }
+    const factorScore = gbpFactorScore(factors);
+    if (!factorScore.checked) { toast('Mark at least one of the 24 GMB factors YES or NO (Not Checked factors are excluded from the score).', 'error'); return; }
     if (usageToday(user.id) >= usageLimit) {
       toast('Daily usage limit reached (' + usageLimit + ' audits/day). Try again tomorrow.', 'error');
       return;
@@ -154,7 +164,8 @@ export default function GbpAuditPage() {
     setRunning(true);
     try {
       const result = gbpChecklistScore(input) || {};
-      const score = result.score ?? null;
+      // Phase 3: primary score is the manual 24-factor checklist score.
+      const score = factorScore.score;
       const checks = result.checks || [];
       const issues = checks
         .filter((c) => ['fail', 'failed', 'critical', 'warning', 'warn', 'partial'].includes(String(c.status).toLowerCase()))
@@ -165,20 +176,35 @@ export default function GbpAuditPage() {
           priority: ['fail', 'failed', 'critical'].includes(String(c.status).toLowerCase()) ? 'critical' : 'warning',
           category: 'Google Business Profile',
         }));
+      const factorIssues = factors.filter((f) => f.status === 'no').map((f) => ({
+        name: f.label, checkId: 'gbp-factor-' + f.id,
+        explanation: f.notes || 'Marked NO in the manual GMB factor checklist.',
+        solution: 'Add or fix "' + f.label + '" on the Google Business Profile, then re-check.',
+        priority: 'warning', category: 'Google Business Profile',
+      }));
+      const allIssues = [...issues, ...factorIssues];
       const summary = {
         critical: issues.filter((i) => i.priority === 'critical').length,
-        warning: issues.filter((i) => i.priority === 'warning').length,
+        warning: allIssues.filter((i) => i.priority === 'warning').length,
         passed: checks.filter((c) => ['pass', 'passed', 'ok'].includes(String(c.status).toLowerCase())).length,
+        factorsYes: factorScore.yes, factorsNo: factorScore.no, factorsNotChecked: factorScore.notChecked,
       };
+      const evidenceSource = presence || presenceHistory[0]?.presence || null;
       const saved = add('audits', {
         userId: user.id, type: 'gbp', url: input.website, businessName: input.name,
         business: input, form: { ...form }, score, scores: { overall: score, local: score },
-        checks, issues, summary,
+        checks, issues: allIssues, summary,
+        gbpFactors: normalizeGbpFactors(factors), gbpMetrics: metricCheck.cleaned,
+        gbpScore: factorScore, scoreLabel: 'Manual checklist score',
+        presenceEvidence: evidenceSource ? {
+          verdict: evidenceSource.verdict, websiteUrl: evidenceSource.websiteUrl || '',
+          evidence: (evidenceSource.evidence || []).filter((e) => e.found),
+        } : null,
       });
       logActivity(user.id, 'Ran GBP audit for ' + input.name + ' (score ' + (score ?? '—') + ')');
       setCurrent(saved);
       refresh(user.id);
-      toast('GBP audit complete — score ' + (score ?? '—') + '/100.');
+      toast('GBP audit complete — manual checklist score ' + (score ?? '—') + '/100 (' + factorScore.yes + ' YES / ' + factorScore.no + ' NO, ' + factorScore.notChecked + ' not checked).');
       window.scrollTo({ top: 0, behavior: 'smooth' });
     } catch (err) {
       toast(err.message || 'GBP scoring failed. Check the form values and try again.', 'error');
@@ -188,6 +214,8 @@ export default function GbpAuditPage() {
   function viewAudit(a) {
     setCurrent(a);
     if (a.form) setForm({ ...EMPTY_FORM, ...a.form });
+    setFactors(normalizeGbpFactors(a.gbpFactors));
+    setMetrics(a.gbpMetrics || {});
     window.scrollTo({ top: 0, behavior: 'smooth' });
   }
 
@@ -460,8 +488,72 @@ export default function GbpAuditPage() {
                 value={form.description} onChange={set('description')} style={{ resize: 'vertical' }} />
             </div>
 
+
+            {/* Phase 3: 24 GMB factors + 11 metrics — manual entry */}
+            <h3 style={{ fontWeight: 700, fontSize: 16, color: 'var(--ink)', margin: '26px 0 4px' }}>
+              GMB factors checklist (24)
+            </h3>
+            <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 6 }}>
+              <strong>{GBP_MANUAL_LABEL}.</strong> Check the live profile yourself and mark each factor.
+              Score = YES ÷ (YES + NO); Not Checked factors are excluded.
+              {' '}Current: <strong>{liveFactorScore.yes} YES · {liveFactorScore.no} NO · {liveFactorScore.notChecked} Not Checked
+              {liveFactorScore.score != null ? ' · manual checklist score ' + liveFactorScore.score + '/100' : ''}</strong>
+            </p>
+            {(presence || presenceHistory[0]?.presence) && (
+              <div style={{ background: '#f0fdf4', border: '1px solid #bbf7d0', color: '#166534', borderRadius: 12, padding: '10px 14px', fontSize: 13, lineHeight: 1.6, marginBottom: 12 }}>
+                <strong>Verified evidence (separate from manual entry):</strong>{' '}
+                {(presence || presenceHistory[0].presence).verdict?.title} — website evidence found:{' '}
+                {((presence || presenceHistory[0].presence).evidence || []).filter((e) => e.found).map((e) => e.label).join(', ') || 'none'}.
+                This does not auto-mark any factor YES.
+              </div>
+            )}
+            <div style={{ overflowX: 'auto' }}>
+              <table>
+                <thead><tr><th>Factor</th><th>Status</th><th>Notes</th></tr></thead>
+                <tbody>
+                  {factors.map((f) => (
+                    <tr key={f.id}>
+                      <td style={{ fontWeight: 600, minWidth: 200 }}>{f.label}</td>
+                      <td style={{ whiteSpace: 'nowrap' }}>
+                        {[['yes', 'YES'], ['no', 'NO'], ['not-checked', 'Not Checked']].map(([v, l]) => (
+                          <button key={v} type="button" onClick={() => setFactor(f.id, { status: v })}
+                            className={f.status === v ? 'btn' : 'btn-ghost'}
+                            style={{ padding: '5px 12px', marginRight: 6, fontSize: 12.5 }}>{l}</button>
+                        ))}
+                      </td>
+                      <td style={{ minWidth: 220 }}>
+                        <input className="inp" placeholder="Notes (optional)" value={f.notes}
+                          onChange={(e) => setFactor(f.id, { notes: e.target.value })} />
+                      </td>
+                    </tr>
+                  ))}
+                </tbody>
+              </table>
+            </div>
+
+            <h3 style={{ fontWeight: 700, fontSize: 16, color: 'var(--ink)', margin: '26px 0 4px' }}>
+              Other important aspects (11 metrics)
+            </h3>
+            <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 12 }}>
+              <strong>{GBP_MANUAL_LABEL}.</strong> Leave blank if not checked — blanks are saved as not entered, never as 0.
+            </p>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: 14 }}>
+              {GBP_METRICS.map((m) => (
+                <div key={m.id}>
+                  <label className="lbl" htmlFor={'metric-' + m.id}>{m.label}</label>
+                  <input id={'metric-' + m.id} className="inp"
+                    type={m.type === 'date' ? 'date' : 'number'}
+                    min={m.type === 'date' ? undefined : 0}
+                    max={m.type === 'percent' ? 100 : undefined}
+                    step={m.type === 'percent' ? '0.1' : '1'}
+                    value={metrics[m.id] ?? ''}
+                    onChange={(e) => setMetrics((x) => ({ ...x, [m.id]: e.target.value }))} />
+                </div>
+              ))}
+            </div>
+
             <button type="submit" className="btn" disabled={running} style={{ marginTop: 18, padding: '12px 28px', fontSize: 15 }}>
-              {running ? <><span className="spin" /> Scoring profile…</> : 'Score this GBP'}
+              {running ? <><span className="spin" /> Scoring profile…</> : 'Save GBP audit'}
             </button>
           </form>
 
@@ -469,12 +561,13 @@ export default function GbpAuditPage() {
             <div className="fade">
               <div className="card" style={{ padding: 24, marginBottom: 16 }}>
                 <div style={{ display: 'flex', gap: 26, flexWrap: 'wrap', alignItems: 'center' }}>
-                  <ScoreRing score={current.score ?? current.scores?.overall} label="GBP score" size={124} />
+                  <ScoreRing score={current.score ?? current.scores?.overall} label={current.gbpFactors ? "Manual checklist score" : "GBP score"} size={124} />
                   <div style={{ flex: '1 1 300px' }}>
                     <h2 style={{ fontWeight: 700, fontSize: 18, color: 'var(--ink)' }}>{current.businessName}</h2>
                     <p style={{ color: 'var(--muted)', fontSize: 13, marginTop: 4 }}>
                       {current.business?.primaryCategory ? current.business.primaryCategory + ' · ' : ''}
-                      Audited {fmtDate(current.createdAt)} · Manual data
+                      Audited {fmtDate(current.createdAt)} · {GBP_MANUAL_LABEL}
+                      {current.gbpScore ? ' · ' + current.gbpScore.yes + ' YES / ' + current.gbpScore.no + ' NO / ' + current.gbpScore.notChecked + ' Not Checked (excluded)' : ' · legacy audit (pre-24-factor checklist)'}
                     </p>
                     <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 12 }}>
                       <span className="badge b-crit">{current.summary?.critical ?? 0} critical</span>
@@ -489,8 +582,53 @@ export default function GbpAuditPage() {
                 </div>
               </div>
 
+
+              {current.presenceEvidence && (
+                <div className="card" style={{ padding: 24, marginBottom: 16, background: '#f0fdf4', border: '1px solid #bbf7d0' }}>
+                  <h3 style={{ fontWeight: 700, fontSize: 16, color: '#166534', marginBottom: 6 }}>Verified evidence from website (GBP Presence Check)</h3>
+                  <p style={{ fontSize: 13.5, color: '#166534', lineHeight: 1.65 }}>
+                    {current.presenceEvidence.verdict?.title}
+                    {current.presenceEvidence.websiteUrl ? ' · ' + current.presenceEvidence.websiteUrl : ''}
+                    <br />Evidence found: {(current.presenceEvidence.evidence || []).map((e) => e.label).join(', ') || 'none'}.
+                    Shown separately — the factor checklist below is manual entry and is not verified from Google.
+                  </p>
+                </div>
+              )}
+
+              {current.gbpFactors && (
+                <div className="card" style={{ padding: 24, marginBottom: 16, overflowX: 'auto' }}>
+                  <h3 style={{ fontWeight: 700, fontSize: 16, color: 'var(--ink)', marginBottom: 4 }}>GMB factors (24) — {GBP_MANUAL_LABEL}</h3>
+                  <p style={{ color: 'var(--muted)', fontSize: 13, marginBottom: 10 }}>
+                    Manual checklist score {current.score ?? '—'}/100 = YES ÷ (YES + NO); Not Checked excluded.
+                  </p>
+                  <table>
+                    <thead><tr><th>Factor</th><th>Status</th><th>Notes</th></tr></thead>
+                    <tbody>
+                      {normalizeGbpFactors(current.gbpFactors).map((f) => (
+                        <tr key={f.id}>
+                          <td style={{ fontWeight: 600 }}>{f.label}</td>
+                          <td><span className={'badge ' + (f.status === 'yes' ? 'b-pass' : f.status === 'no' ? 'b-crit' : 'b-gray')}>
+                            {f.status === 'yes' ? 'YES' : f.status === 'no' ? 'NO' : 'Not Checked'}</span></td>
+                          <td style={{ color: 'var(--muted)' }}>{f.notes || '—'}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                  <h4 style={{ fontWeight: 700, fontSize: 15, color: 'var(--ink)', margin: '20px 0 8px' }}>Other important aspects (11 metrics) — {GBP_MANUAL_LABEL}</h4>
+                  <table>
+                    <thead><tr><th>Metric</th><th>Value</th></tr></thead>
+                    <tbody>
+                      {gbpMetricsList(current.gbpMetrics || {}).map((m) => (
+                        <tr key={m.id}><td style={{ fontWeight: 600 }}>{m.label}</td>
+                          <td>{m.value == null ? <span className="badge b-gray">Not entered</span> : String(m.value) + (m.type === 'percent' ? '%' : '')}</td></tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+              )}
+
               <div className="card" style={{ padding: 24, marginBottom: 20, overflowX: 'auto' }}>
-                <h3 style={{ fontWeight: 700, fontSize: 16, color: 'var(--ink)', marginBottom: 8 }}>GBP checklist</h3>
+                <h3 style={{ fontWeight: 700, fontSize: 16, color: 'var(--ink)', marginBottom: 8 }}>Profile-details checks</h3>
                 {checks.length === 0 ? (
                   <Empty title="No checklist details returned" hint="The scorer returned a score without individual checks." />
                 ) : (
@@ -521,7 +659,7 @@ export default function GbpAuditPage() {
               <Empty title="No GBP audits yet" hint="Score your first Google Business Profile above — results are saved here." />
             ) : (
               <table>
-                <thead><tr><th>Date</th><th>Business</th><th>Primary category</th><th>Score</th><th>Critical</th><th></th></tr></thead>
+                <thead><tr><th>Date</th><th>Business</th><th>Primary category</th><th>Score</th><th>Factors YES/NO</th><th>Critical</th><th></th></tr></thead>
                 <tbody>
                   {history.map((a) => {
                     const score = a.score ?? a.scores?.overall;
@@ -533,6 +671,7 @@ export default function GbpAuditPage() {
                         <td>{score != null
                           ? <span className={'badge ' + (score >= 80 ? 'b-pass' : score >= 55 ? 'b-warn' : 'b-crit')}>{Math.round(score)}/100</span>
                           : '—'}</td>
+                        <td>{a.gbpScore ? a.gbpScore.yes + ' / ' + a.gbpScore.no + ' (' + a.gbpScore.notChecked + ' NC)' : '—'}</td>
                         <td>{(a.summary?.critical ?? 0) > 0 ? <span className="badge b-crit">{a.summary.critical}</span> : <span className="badge b-pass">0</span>}</td>
                         <td style={{ whiteSpace: 'nowrap' }}>
                           <button className="btn-ghost" style={{ padding: '6px 14px', marginRight: 8 }} onClick={() => viewAudit(a)}>View</button>

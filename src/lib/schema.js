@@ -84,10 +84,61 @@ function openingHours(data = {}) {
 }
 
 function areaServed(data = {}) {
-  const areas = toArray(data.areaServed || data.areas || data.serviceAreas);
+  // Structured (Phase 3 @graph): { cities, postalCodes, places, county }
+  // or flat fields areaCities / areaPostalCodes / areaPlaces.
+  const src = (data.areaServed && typeof data.areaServed === 'object' && !Array.isArray(data.areaServed))
+    ? data.areaServed : {};
+  const cities = toArray(src.cities || data.areaCities);
+  const postalCodes = toArray(src.postalCodes || src.postalCode || data.areaPostalCodes);
+  const places = toArray(src.places || data.areaPlaces);
+  const county = clean(src.county || data.areaCounty);
+  const structured = [
+    ...(county ? [{ '@type': 'AdministrativeArea', name: county }] : []),
+    ...cities.map((name) => ({ '@type': 'City', name })),
+    ...places.map((name) => ({ '@type': 'Place', name })),
+    ...postalCodes.map((postalCode) => ({ '@type': 'PostalCodeRangeSpecification', postalCode })),
+  ];
+  if (structured.length) return structured.length === 1 ? structured[0] : structured;
+  const areas = toArray(Array.isArray(data.areaServed) ? data.areaServed : (data.areas || data.serviceAreas));
   if (!areas.length) return undefined;
   const mapped = areas.map((name) => ({ '@type': 'City', name }));
   return mapped.length === 1 ? mapped[0] : mapped;
+}
+
+function contactPoint(data = {}) {
+  const c = (data.contactPoint && typeof data.contactPoint === 'object') ? data.contactPoint : {};
+  const telephone = clean(c.telephone || data.contactTelephone);
+  const email = clean(c.email || data.contactEmail);
+  if (!telephone && !email) return undefined;
+  return prune({
+    '@type': 'ContactPoint',
+    telephone,
+    email,
+    contactType: clean(c.contactType || data.contactType) || 'customer service',
+    areaServed: clean(c.areaServed || data.contactAreaServed),
+    availableLanguage: toArray(c.availableLanguage || data.availableLanguage || data.languages),
+  });
+}
+
+function offerCatalog(data = {}) {
+  const offers = Array.isArray(data.offers) ? data.offers : [];
+  const items = offers
+    .map((o) => {
+      if (!o || typeof o !== 'object') return null;
+      const name = clean(o.name);
+      if (!name) return null;
+      return {
+        '@type': 'Offer',
+        itemOffered: prune({
+          '@type': 'Service',
+          name,
+          description: clean(o.description),
+        }),
+      };
+    })
+    .filter(Boolean);
+  if (!items.length) return undefined;
+  return { '@type': 'OfferCatalog', name: clean(data.offerCatalogName) || 'Services', itemListElement: items };
 }
 
 function aggregateRating(data = {}) {
@@ -115,10 +166,15 @@ function localBusiness(data) {
     image: clean(data.image),
     logo: clean(data.logo),
     priceRange: clean(data.priceRange),
+    additionalType: clean(data.additionalType),
     address: postalAddress(data),
     geo: geoCoordinates(data),
     ...openingHours(data),
+    contactPoint: contactPoint(data),
     areaServed: areaServed(data),
+    serviceType: toArray(data.serviceTypes || data.serviceTypeList),
+    knowsAbout: toArray(data.knowsAbout),
+    hasOfferCatalog: offerCatalog(data),
     sameAs: toArray(data.sameAs || data.socialLinks || data.socialProfiles),
     aggregateRating: aggregateRating(data),
     hasMap: clean(data.hasMap || data.mapUrl || data.googleMapsUrl),
@@ -269,6 +325,135 @@ function webSite(data) {
   });
 }
 
+// ---- @graph generator (Phase 3): WebSite + WebPage + LocalBusiness + Service ----
+// Empty fields are omitted, never filled with placeholder/fake values.
+export function generateGraphSchema(data = {}) {
+  const d = data || {};
+  const url = clean(d.url || d.website);
+  const base = url ? url.replace(/\/?$/, '/') : '';
+  const name = clean(d.name || d.businessName);
+  const searchTemplate = clean(d.searchUrlTemplate || d.searchTemplate || d.searchUrl);
+  const hasSearch = searchTemplate.includes('{search_term_string}');
+
+  const website = prune({
+    '@type': 'WebSite',
+    '@id': base ? `${base}#website` : '',
+    url,
+    name: clean(d.siteName) || name,
+    description: clean(d.siteDescription),
+    inLanguage: clean(d.inLanguage || d.language),
+    publisher: base ? { '@id': `${base}#localbusiness` } : undefined,
+    potentialAction: hasSearch ? {
+      '@type': 'SearchAction',
+      target: { '@type': 'EntryPoint', urlTemplate: searchTemplate },
+      'query-input': 'required name=search_term_string',
+    } : undefined,
+  });
+
+  const webpage = prune({
+    '@type': 'WebPage',
+    '@id': base ? `${base}#webpage` : '',
+    url: clean(d.pageUrl) || url,
+    name: clean(d.pageName) || name,
+    description: clean(d.pageDescription) || clean(d.description),
+    isPartOf: base ? { '@id': `${base}#website` } : undefined,
+    about: base ? { '@id': `${base}#localbusiness` } : undefined,
+    inLanguage: clean(d.inLanguage || d.language),
+  });
+
+  const business = localBusiness(d);
+  delete business['@context'];
+  if (base) business['@id'] = `${base}#localbusiness`;
+
+  const serviceName = clean(d.serviceName || d.service?.name);
+  const serviceNode = serviceName ? prune({
+    '@type': 'Service',
+    '@id': base ? `${base}#service` : '',
+    name: serviceName,
+    description: clean(d.serviceDescription || d.service?.description),
+    serviceType: clean(d.serviceNodeType || d.serviceType) || serviceName,
+    provider: base ? { '@id': `${base}#localbusiness` }
+      : (name ? { '@type': clean(d.subtype || d.businessType) || 'LocalBusiness', name } : undefined),
+    areaServed: areaServed(d),
+    offers: clean(d.priceCurrency || d.currency) ? {
+      '@type': 'Offer',
+      priceCurrency: clean(d.priceCurrency || d.currency),
+      ...(clean(d.servicePrice) ? { price: clean(d.servicePrice) } : {}),
+    } : undefined,
+  }) : null;
+
+  const graph = [website, webpage, business, serviceNode]
+    .filter((n) => n && Object.keys(n).length > 1);
+  return { '@context': 'https://schema.org', '@graph': graph };
+}
+
+const DAY_NAMES = ['monday', 'tuesday', 'wednesday', 'thursday', 'friday', 'saturday', 'sunday',
+  'mo', 'tu', 'we', 'th', 'fr', 'sa', 'su'];
+const TIME_RE = /^([01]\d|2[0-3]):[0-5]\d(:[0-5]\d)?$/;
+
+// Field-level warnings for the @graph form (missing + invalid). Never blocks
+// generation — empty fields are simply omitted from the output.
+export function validateGraphInput(data = {}) {
+  const d = data || {};
+  const warnings = [];
+  const url = clean(d.url || d.website);
+  if (!clean(d.name || d.businessName)) warnings.push('Missing: business name.');
+  if (!url) warnings.push('Missing: website URL (needed for @id links between graph nodes).');
+  else if (!isValidUrl(url)) warnings.push('Website URL is not a valid absolute http(s) URL.');
+  for (const [field, label] of [['logo', 'Logo URL'], ['image', 'Image URL'], ['pageUrl', 'Page URL']]) {
+    if (clean(d[field]) && !isValidUrl(d[field])) warnings.push(`${label} is not a valid absolute http(s) URL.`);
+  }
+  toArray(d.sameAs).forEach((u, i) => {
+    if (!isValidUrl(u)) warnings.push(`sameAs[${i + 1}] "${u}" is not a valid absolute URL.`);
+  });
+  if (clean(d.additionalType) && !isValidUrl(d.additionalType)) {
+    warnings.push('additionalType should be a schema.org / Wikidata URL (e.g. https://en.wikipedia.org/wiki/Plumber).');
+  }
+  if (clean(d.email) && !/^[^\s@]+@[^\s@]+\.[^\s@]+$/.test(clean(d.email))) {
+    warnings.push('Email does not look like a valid email address.');
+  }
+  const phone = clean(d.telephone || d.phone);
+  if (!phone) warnings.push('Missing: phone number.');
+  else if (!/^\+?[\d\s\-()]{7,}$/.test(phone)) warnings.push('Phone does not look like a phone number; use international format, e.g. +1-555-123-4567.');
+  const latRaw = d.latitude ?? d.lat; const lngRaw = d.longitude ?? d.lng;
+  const hasLat = latRaw !== undefined && latRaw !== null && String(latRaw).trim() !== '';
+  const hasLng = lngRaw !== undefined && lngRaw !== null && String(lngRaw).trim() !== '';
+  if (hasLat !== hasLng) warnings.push('Geo: latitude and longitude must both be given — geo will be omitted.');
+  if (hasLat && hasLng) {
+    const lat = Number(latRaw); const lng = Number(lngRaw);
+    if (!Number.isFinite(lat) || lat < -90 || lat > 90) warnings.push('Geo latitude must be a number between -90 and 90 — geo will be omitted.');
+    if (!Number.isFinite(lng) || lng < -180 || lng > 180) warnings.push('Geo longitude must be a number between -180 and 180 — geo will be omitted.');
+  }
+  const spec = Array.isArray(d.openingHoursSpecification) ? d.openingHoursSpecification : [];
+  spec.forEach((row, i) => {
+    if (!row || typeof row !== 'object') return;
+    const days = toArray(row.dayOfWeek || row.days || row.day);
+    if (!days.length && !clean(row.opens) && !clean(row.closes)) return;
+    days.forEach((day) => {
+      const bare = day.replace(/^https?:\/\/schema\.org\//i, '').toLowerCase();
+      if (!DAY_NAMES.includes(bare)) warnings.push(`Opening hours row ${i + 1}: "${day}" is not a valid day name.`);
+    });
+    if (clean(row.opens) && !TIME_RE.test(clean(row.opens))) warnings.push(`Opening hours row ${i + 1}: opens "${row.opens}" should be HH:MM (24h), e.g. 09:00.`);
+    if (clean(row.closes) && !TIME_RE.test(clean(row.closes))) warnings.push(`Opening hours row ${i + 1}: closes "${row.closes}" should be HH:MM (24h), e.g. 17:00.`);
+    if (days.length && !clean(row.opens) && !clean(row.closes)) warnings.push(`Opening hours row ${i + 1}: add opens/closes times.`);
+  });
+  const searchTemplate = clean(d.searchUrlTemplate || d.searchTemplate || d.searchUrl);
+  if (searchTemplate && !searchTemplate.includes('{search_term_string}')) {
+    warnings.push('Search URL has no {search_term_string} placeholder — SearchAction will be omitted.');
+  } else if (searchTemplate && !isValidUrl(searchTemplate.replace('{search_term_string}', 'test'))) {
+    warnings.push('Search URL template is not a valid absolute URL.');
+  }
+  if (!clean(d.serviceName)) warnings.push('Missing: Service name — the Service node will be omitted from the graph.');
+  (Array.isArray(d.offers) ? d.offers : []).forEach((o, i) => {
+    if (o && (clean(o.description)) && !clean(o.name)) warnings.push(`Offer row ${i + 1} has a description but no name — it will be omitted.`);
+  });
+  if (!postalAddress(d)) warnings.push('Missing: address (street / city / region / postal code / country).');
+  // Parse check on the generated output.
+  try { JSON.parse(JSON.stringify(generateGraphSchema(d))); }
+  catch (e) { warnings.push(`Generated JSON-LD failed parse check: ${e.message}`); }
+  return warnings;
+}
+
 const GENERATORS = {
   localbusiness: localBusiness,
   organization,
@@ -280,6 +465,8 @@ const GENERATORS = {
   breadcrumb: breadcrumbList,
   breadcrumbs: breadcrumbList,
   website: webSite,
+  graph: generateGraphSchema,
+  localbusinessgraph: generateGraphSchema,
 };
 
 export const SCHEMA_TYPES = [
@@ -323,6 +510,7 @@ const RECOMMENDED = {
   FAQPage: ['mainEntity'],
   BreadcrumbList: ['itemListElement'],
   WebSite: ['name', 'url'],
+  WebPage: ['name', 'url'],
 };
 
 const KNOWN_TYPES = new Set([
@@ -391,6 +579,20 @@ export function validateSchema(input) {
     errors.push('Missing "@context". Add "@context": "https://schema.org".');
   } else if (!String(context).includes('schema.org')) {
     warnings.push('"@context" does not reference schema.org.');
+  }
+
+  // @graph: validate every node, aggregate results.
+  if (Array.isArray(obj['@graph'])) {
+    if (!obj['@graph'].length) errors.push('"@graph" is empty.');
+    const nodeTypes = [];
+    obj['@graph'].forEach((node, i) => {
+      if (!node || typeof node !== 'object') { errors.push(`@graph[${i}] is not an object.`); return; }
+      nodeTypes.push(clean(node['@type']) || '?');
+      const r = validateSchema({ '@context': context || 'https://schema.org', ...node });
+      r.errors.forEach((e) => errors.push(`@graph[${i}] (${clean(node['@type']) || 'no type'}): ${e}`));
+      r.warnings.forEach((w) => warnings.push(`@graph[${i}] (${clean(node['@type']) || 'no type'}): ${w}`));
+    });
+    return { valid: errors.length === 0, errors, warnings, type: '@graph', nodeTypes, missingRecommended: [] };
   }
 
   const type = clean(obj['@type']) || null;
