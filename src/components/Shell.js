@@ -4,7 +4,7 @@ import { usePathname, useRouter } from 'next/navigation';
 import { useEffect, useState } from 'react';
 import {
   LayoutDashboard, Globe, MapPin, Building2, KeyRound, Swords, Braces,
-  Wrench, PenLine, FolderKanban, FileText, UserRound, Settings, ShieldCheck,
+  Wrench, PenLine, FolderKanban, FileText, BookMarked, UserRound, Settings, ShieldCheck,
   Menu, X, ChevronDown, LogOut,
 } from 'lucide-react';
 import { logoutUser, getSettings, loadPlatformSettings } from '@/lib/store';
@@ -32,6 +32,7 @@ const GROUPS = [
   ] },
   { heading: 'Manage', items: [
     ['/dashboard/projects', FolderKanban, 'Clients & Projects'],
+    ['/dashboard/citations', BookMarked, 'Citations & Off-Page'],
     ['/dashboard/reports', FileText, 'PDF Reports'],
   ] },
   { heading: 'System', items: [

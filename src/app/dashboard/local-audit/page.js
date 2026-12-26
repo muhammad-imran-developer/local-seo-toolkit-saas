@@ -59,7 +59,8 @@ export default function LocalAuditPage() {
   function refresh(uid) {
     const audits = list('audits', uid).filter((a) => a.type === 'local');
     setHistory(audits);
-    setProfiles(list('businessProfiles', uid));
+    // Tracker rows (Phase 4) share this collection — not business profiles.
+    setProfiles(list('businessProfiles', uid).filter((p) => !String(p.type || '').endsWith('-tracker')));
     return audits;
   }
 

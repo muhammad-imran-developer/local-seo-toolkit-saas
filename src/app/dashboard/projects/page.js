@@ -152,6 +152,10 @@ export default function ProjectsPage() {
                   </div>
                   <button className="btn-ghost" style={{ padding: '6px 12px' }}
                     onClick={() => setSelectedClient(selectedClient === c.id ? '' : c.id)}>{selectedClient === c.id ? 'Hide history' : 'History'}</button>
+                  <Link className="btn-ghost" style={{ padding: '6px 12px' }}
+                    href={`/dashboard/citations?client=${encodeURIComponent(c.id)}`}>Citations</Link>
+                  <Link className="btn-ghost" style={{ padding: '6px 12px' }}
+                    href={`/dashboard/citations?tab=offpage&client=${encodeURIComponent(c.id)}`}>Off-Page</Link>
                   <button className="btn-ghost" style={{ padding: '6px 12px' }}
                     onClick={() => { setEditClient(c.id); setClientForm({ name: c.name || '', company: c.company || '', email: c.email || '', phone: c.phone || '', website: c.website || '', address: c.address || '', city: c.city || '', notes: c.notes || '' }); }}>Edit</button>
                   <button className="btn-danger" onClick={() => deleteClient(c)}>Delete</button>
@@ -187,6 +191,8 @@ export default function ProjectsPage() {
                       <div style={{ fontWeight: 600 }}>{p.name} <span className={`badge ${p.status === 'Active' ? 'b-pass' : p.status === 'Paused' ? 'b-warn' : 'b-gray'}`}>{p.status}</span></div>
                       <div style={{ fontSize: 13, color: 'var(--muted)' }}>Client: {clientName(p.clientId)}{p.websiteUrl ? ` · ${p.websiteUrl}` : ''}</div>
                     </div>
+                    {p.clientId && <Link className="btn-ghost" style={{ padding: '6px 12px' }}
+                      href={`/dashboard/citations?client=${encodeURIComponent(p.clientId)}&project=${encodeURIComponent(p.id)}`}>Trackers</Link>}
                     <button className="btn-ghost" style={{ padding: '6px 12px' }}
                       onClick={() => { setEditProject(p.id); setProjectForm({ name: p.name || '', clientId: p.clientId || '', websiteUrl: p.websiteUrl || '', status: p.status || 'Active' }); }}>Edit</button>
                     <button className="btn-danger" onClick={() => deleteProject(p)}>Delete</button>

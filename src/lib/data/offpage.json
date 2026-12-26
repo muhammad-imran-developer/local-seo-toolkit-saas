@@ -1,0 +1,1028 @@
+{
+ "meta": {
+  "source": "Off-Page Strategy Sheet",
+  "extractedAt": "2026-12-26",
+  "extractedRows": 91,
+  "dedupedRows": 87,
+  "duplicatesRemoved": 4,
+  "daNote": "DA as listed in source sheet — unverified",
+  "reachability": {
+   "checkedAt": "2026-12-26",
+   "method": "DNS resolve + HTTPS/HTTP HEAD, 5s timeout",
+   "reachable": 82,
+   "unreachable": 5,
+   "unverified": 0
+  }
+ },
+ "categories": [
+  {
+   "name": "Foundational Links",
+   "guidance": "",
+   "sites": [
+    {
+     "id": "foundational-links-discussions-apple-com",
+     "name": "discussions.apple.com",
+     "url": "https://discussions.apple.com",
+     "domain": "discussions.apple.com",
+     "da": 100,
+     "daRaw": "100",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "foundational-links-answers-microsoft-com",
+     "name": "answers.microsoft.com",
+     "url": "https://answers.microsoft.com",
+     "domain": "answers.microsoft.com",
+     "da": 99,
+     "daRaw": "99",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "foundational-links-community-cloudflare-com",
+     "name": "community.cloudflare.com",
+     "url": "https://community.cloudflare.com/",
+     "domain": "community.cloudflare.com",
+     "da": 99,
+     "daRaw": "99",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 200",
+     "knownDead": false
+    },
+    {
+     "id": "foundational-links-stackoverflow-com",
+     "name": "stackoverflow.com",
+     "url": "https://stackoverflow.com/questions/",
+     "domain": "stackoverflow.com",
+     "da": 93,
+     "daRaw": "93",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 302",
+     "knownDead": false
+    },
+    {
+     "id": "foundational-links-support-google-com",
+     "name": "support.google.com",
+     "url": "https://support.google.com",
+     "domain": "support.google.com",
+     "da": 99,
+     "daRaw": "99",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 404",
+     "knownDead": false
+    },
+    {
+     "id": "foundational-links-cnet-com",
+     "name": "cnet.com",
+     "url": "https://www.cnet.com/forums/",
+     "domain": "cnet.com",
+     "da": 94,
+     "daRaw": "94",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "foundational-links-moz-com",
+     "name": "moz.com",
+     "url": "https://moz.com/community",
+     "domain": "moz.com",
+     "da": 91,
+     "daRaw": "91",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 200",
+     "knownDead": false
+    },
+    {
+     "id": "foundational-links-wordpress-org",
+     "name": "wordpress.org",
+     "url": "https://wordpress.org/support",
+     "domain": "wordpress.org",
+     "da": 98,
+     "daRaw": "98",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 200",
+     "knownDead": false
+    },
+    {
+     "id": "foundational-links-support-mozilla-org",
+     "name": "support.mozilla.org",
+     "url": "https://support.mozilla.org/",
+     "domain": "support.mozilla.org",
+     "da": 98,
+     "daRaw": "98",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 200",
+     "knownDead": false
+    },
+    {
+     "id": "foundational-links-answers-yahoo-com",
+     "name": "answers.yahoo.com",
+     "url": "https://answers.yahoo.com",
+     "domain": "answers.yahoo.com",
+     "da": 92,
+     "daRaw": "92",
+     "reachability": "unreachable",
+     "reachabilityNote": "Yahoo Answers shut down in 2021 — known discontinued platform",
+     "knownDead": true
+    },
+    {
+     "id": "foundational-links-h30434-www3-hp-com",
+     "name": "h30434.www3.hp.com",
+     "url": "https://h30434.www3.hp.com/",
+     "domain": "h30434.www3.hp.com",
+     "da": 93,
+     "daRaw": "93",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 200",
+     "knownDead": false
+    },
+    {
+     "id": "foundational-links-dell-com",
+     "name": "dell.com",
+     "url": "https://www.dell.com/community/Dell-Community/ct-p/English",
+     "domain": "dell.com",
+     "da": 93,
+     "daRaw": "93",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    }
+   ]
+  },
+  {
+   "name": "Local Citations",
+   "guidance": "",
+   "sites": [
+    {
+     "id": "local-citations-maps-apple-com",
+     "name": "maps.apple.com",
+     "url": "https://maps.apple.com",
+     "domain": "maps.apple.com",
+     "da": 100,
+     "daRaw": "100",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 200",
+     "knownDead": false
+    },
+    {
+     "id": "local-citations-google-com",
+     "name": "google.com",
+     "url": "https://www.google.com/business/",
+     "domain": "google.com",
+     "da": 95,
+     "daRaw": "95",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "local-citations-yelp-com",
+     "name": "yelp.com",
+     "url": "https://yelp.com",
+     "domain": "yelp.com",
+     "da": 94,
+     "daRaw": "94",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "local-citations-foursquare-com",
+     "name": "foursquare.com",
+     "url": "https://foursquare.com",
+     "domain": "foursquare.com",
+     "da": 93,
+     "daRaw": "93",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 200",
+     "knownDead": false
+    },
+    {
+     "id": "local-citations-local-yahoo-com",
+     "name": "local.yahoo.com",
+     "url": "https://local.yahoo.com",
+     "domain": "local.yahoo.com",
+     "da": 93,
+     "daRaw": "93",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 403",
+     "knownDead": false
+    },
+    {
+     "id": "local-citations-mapquest-com",
+     "name": "mapquest.com",
+     "url": "https://mapquest.com",
+     "domain": "mapquest.com",
+     "da": 89,
+     "daRaw": "89",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 202",
+     "knownDead": false
+    },
+    {
+     "id": "local-citations-bizjournals-com",
+     "name": "bizjournals.com",
+     "url": "https://bizjournals.com",
+     "domain": "bizjournals.com",
+     "da": 91,
+     "daRaw": "91",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "local-citations-yellowpages-com",
+     "name": "yellowpages.com",
+     "url": "https://yellowpages.com",
+     "domain": "yellowpages.com",
+     "da": 87,
+     "daRaw": "87",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "local-citations-here-com",
+     "name": "here.com",
+     "url": "https://here.com",
+     "domain": "here.com",
+     "da": 87,
+     "daRaw": "87",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "local-citations-manta-com",
+     "name": "manta.com",
+     "url": "https://manta.com",
+     "domain": "manta.com",
+     "da": 80,
+     "daRaw": "80",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "local-citations-merchantcircle-com",
+     "name": "merchantcircle.com",
+     "url": "https://merchantcircle.com",
+     "domain": "merchantcircle.com",
+     "da": 73,
+     "daRaw": "73",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "local-citations-superpages-com",
+     "name": "superpages.com",
+     "url": "https://superpages.com",
+     "domain": "superpages.com",
+     "da": 71,
+     "daRaw": "71",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "local-citations-angieslist-com",
+     "name": "angieslist.com",
+     "url": "https://angieslist.com",
+     "domain": "angieslist.com",
+     "da": 85,
+     "daRaw": "85",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    }
+   ]
+  },
+  {
+   "name": "Social Signals",
+   "guidance": "",
+   "sites": [
+    {
+     "id": "social-signals-web-facebook-com",
+     "name": "web.facebook.com",
+     "url": "https://web.facebook.com/",
+     "domain": "web.facebook.com",
+     "da": 96,
+     "daRaw": "96",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 302",
+     "knownDead": false
+    },
+    {
+     "id": "social-signals-google-com-pk",
+     "name": "google.com.pk",
+     "url": "https://www.google.com.pk/bookmarks/",
+     "domain": "google.com.pk",
+     "da": 100,
+     "daRaw": "100",
+     "reachability": "unreachable",
+     "reachabilityNote": "Google Bookmarks shut down — known discontinued platform",
+     "knownDead": true
+    },
+    {
+     "id": "social-signals-pinterest-com",
+     "name": "pinterest.com",
+     "url": "https://www.pinterest.com/pin/",
+     "domain": "pinterest.com",
+     "da": 98,
+     "daRaw": "98",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 308",
+     "knownDead": false
+    },
+    {
+     "id": "social-signals-reddit-com",
+     "name": "reddit.com",
+     "url": "https://www.reddit.com/user/",
+     "domain": "reddit.com",
+     "da": 98,
+     "daRaw": "98",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "social-signals-mix-com",
+     "name": "mix.com",
+     "url": "https://mix.com/",
+     "domain": "mix.com",
+     "da": 78,
+     "daRaw": "78",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 200",
+     "knownDead": false
+    },
+    {
+     "id": "social-signals-plurk-com",
+     "name": "plurk.com",
+     "url": "https://www.plurk.com/",
+     "domain": "plurk.com",
+     "da": 91,
+     "daRaw": "91",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 308",
+     "knownDead": false
+    },
+    {
+     "id": "social-signals-diigo-com",
+     "name": "diigo.com",
+     "url": "https://www.diigo.com/",
+     "domain": "diigo.com",
+     "da": 92,
+     "daRaw": "92",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 403",
+     "knownDead": false
+    },
+    {
+     "id": "social-signals-folkd-com",
+     "name": "folkd.com",
+     "url": "http://www.folkd.com/",
+     "domain": "folkd.com",
+     "da": 87,
+     "daRaw": "87",
+     "reachability": "unreachable",
+     "reachabilityNote": "Folkd shut down — known discontinued platform",
+     "knownDead": true
+    },
+    {
+     "id": "social-signals-b-hatena-ne-jp",
+     "name": "b.hatena.ne.jp",
+     "url": "http://b.hatena.ne.jp/",
+     "domain": "b.hatena.ne.jp",
+     "da": 95,
+     "daRaw": "95",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 200",
+     "knownDead": false
+    },
+    {
+     "id": "social-signals-del-icio-us",
+     "name": "del.icio.us",
+     "url": "https://del.icio.us/",
+     "domain": "del.icio.us",
+     "da": 90,
+     "daRaw": "90",
+     "reachability": "unreachable",
+     "reachabilityNote": "Delicious shut down — known discontinued platform",
+     "knownDead": true
+    },
+    {
+     "id": "social-signals-getpocket-com",
+     "name": "getpocket.com",
+     "url": "https://getpocket.com/",
+     "domain": "getpocket.com",
+     "da": 91,
+     "daRaw": "91",
+     "reachability": "unreachable",
+     "reachabilityNote": "Pocket shut down in 2025 — known discontinued platform",
+     "knownDead": true
+    },
+    {
+     "id": "social-signals-fark-com",
+     "name": "fark.com",
+     "url": "https://www.fark.com/",
+     "domain": "fark.com",
+     "da": 76,
+     "daRaw": "76",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 403",
+     "knownDead": false
+    },
+    {
+     "id": "social-signals-weheartit-com",
+     "name": "weheartit.com",
+     "url": "https://weheartit.com/",
+     "domain": "weheartit.com",
+     "da": 77,
+     "daRaw": "77",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 200",
+     "knownDead": false
+    },
+    {
+     "id": "social-signals-instagram-com",
+     "name": "instagram.com",
+     "url": "https://www.instagram.com/",
+     "domain": "instagram.com",
+     "da": 93,
+     "daRaw": "93",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "social-signals-feedly-com",
+     "name": "feedly.com",
+     "url": "https://feedly.com/i/welcome",
+     "domain": "feedly.com",
+     "da": 85,
+     "daRaw": "85",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 200",
+     "knownDead": false
+    },
+    {
+     "id": "social-signals-linkedin-com",
+     "name": "linkedin.com",
+     "url": "https://www.linkedin.com/",
+     "domain": "linkedin.com",
+     "da": 98,
+     "daRaw": "98",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 200",
+     "knownDead": false
+    },
+    {
+     "id": "social-signals-disqus-com",
+     "name": "disqus.com",
+     "url": "https://disqus.com/",
+     "domain": "disqus.com",
+     "da": 93,
+     "daRaw": "93",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 200",
+     "knownDead": false
+    },
+    {
+     "id": "social-signals-tumblr-com",
+     "name": "tumblr.com",
+     "url": "https://www.tumblr.com/",
+     "domain": "tumblr.com",
+     "da": 85,
+     "daRaw": "85",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "social-signals-medium-com",
+     "name": "medium.com",
+     "url": "https://medium.com/",
+     "domain": "medium.com",
+     "da": 95,
+     "daRaw": "95",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 403",
+     "knownDead": false
+    }
+   ]
+  },
+  {
+   "name": "Forums",
+   "guidance": "Please search in Google for your keyword/niche + forums \"vbulletin/Phpbb/Punbb\" For Example:  technology forums \"vbulletin\" Domain Authority above 40, 50",
+   "sites": []
+  },
+  {
+   "name": "Google Stack / Cloud / Podcast",
+   "guidance": "",
+   "sites": [
+    {
+     "id": "google-stack-cloud-podcast-chromewebstore-google-com",
+     "name": "chromewebstore.google.com",
+     "url": "https://chromewebstore.google.com/detail/goal-board/bbnbolicpafojaolnanikcokijmpnmdj",
+     "domain": "chromewebstore.google.com",
+     "da": null,
+     "daRaw": "",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 200",
+     "knownDead": false
+    },
+    {
+     "id": "google-stack-cloud-podcast-addons-mozilla-org",
+     "name": "addons.mozilla.org",
+     "url": "https://addons.mozilla.org/en-US/firefox/addon/min-todo-list/",
+     "domain": "addons.mozilla.org",
+     "da": null,
+     "daRaw": "",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 200",
+     "knownDead": false
+    },
+    {
+     "id": "google-stack-cloud-podcast-github-com",
+     "name": "github.com",
+     "url": "https://github.com/zliab/SASSA-Status-Check",
+     "domain": "github.com",
+     "da": null,
+     "daRaw": "",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 200",
+     "knownDead": false
+    },
+    {
+     "id": "google-stack-cloud-podcast-amazon-com",
+     "name": "amazon.com",
+     "url": "https://www.amazon.com/ronijack-Spike/dp/B0D8Q4ZGZC/",
+     "domain": "amazon.com",
+     "da": null,
+     "daRaw": "",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "google-stack-cloud-podcast-thegreatapps-com",
+     "name": "thegreatapps.com",
+     "url": "https://www.thegreatapps.com/apps/stma-calculator",
+     "domain": "thegreatapps.com",
+     "da": null,
+     "daRaw": "",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 302",
+     "knownDead": false
+    },
+    {
+     "id": "google-stack-cloud-podcast-designnominees-com",
+     "name": "designnominees.com",
+     "url": "https://www.designnominees.com/apps/spoti-calculator",
+     "domain": "designnominees.com",
+     "da": null,
+     "daRaw": "",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 302",
+     "knownDead": false
+    },
+    {
+     "id": "google-stack-cloud-podcast-amazon-co-uk",
+     "name": "amazon.co.uk",
+     "url": "https://www.amazon.co.uk/ronijack/dp/B0CY5QTZWH",
+     "domain": "amazon.co.uk",
+     "da": null,
+     "daRaw": "",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "google-stack-cloud-podcast-amazon-ca",
+     "name": "amazon.ca",
+     "url": "https://www.amazon.ca/ronijack/dp/B0CY5QTZWH",
+     "domain": "amazon.ca",
+     "da": null,
+     "daRaw": "",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "google-stack-cloud-podcast-amazon-com-au",
+     "name": "amazon.com.au",
+     "url": "https://www.amazon.com.au/ronijack/dp/B0CY5QTZWH",
+     "domain": "amazon.com.au",
+     "da": null,
+     "daRaw": "",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "google-stack-cloud-podcast-amazon-com-br",
+     "name": "amazon.com.br",
+     "url": "https://www.amazon.com.br/ronijack/dp/B0CY5QTZWH",
+     "domain": "amazon.com.br",
+     "da": null,
+     "daRaw": "",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "google-stack-cloud-podcast-amazon-co-jp",
+     "name": "amazon.co.jp",
+     "url": "https://www.amazon.co.jp/ronijack/dp/B0CY5QTZWH",
+     "domain": "amazon.co.jp",
+     "da": null,
+     "daRaw": "",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "google-stack-cloud-podcast-amazon-in",
+     "name": "amazon.in",
+     "url": "https://www.amazon.in/ronijack/dp/B0CY5QTZWH",
+     "domain": "amazon.in",
+     "da": null,
+     "daRaw": "",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "google-stack-cloud-podcast-amazon-de",
+     "name": "amazon.de",
+     "url": "https://www.amazon.de/ronijack/dp/B0CY5QTZWH",
+     "domain": "amazon.de",
+     "da": null,
+     "daRaw": "",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "google-stack-cloud-podcast-amazon-es",
+     "name": "amazon.es",
+     "url": "https://www.amazon.es/ronijack/dp/B0CY5QTZWH",
+     "domain": "amazon.es",
+     "da": null,
+     "daRaw": "",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "google-stack-cloud-podcast-amazon-fr",
+     "name": "amazon.fr",
+     "url": "https://www.amazon.fr/ronijack/dp/B0CY5QTZWH",
+     "domain": "amazon.fr",
+     "da": null,
+     "daRaw": "",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "google-stack-cloud-podcast-amazon-it",
+     "name": "amazon.it",
+     "url": "https://www.amazon.it/ronijack/dp/B0CY5QTZWH",
+     "domain": "amazon.it",
+     "da": null,
+     "daRaw": "",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "google-stack-cloud-podcast-podcasters-spotify-com",
+     "name": "podcasters.spotify.com",
+     "url": "https://podcasters.spotify.com/pod/show/smithasbna",
+     "domain": "podcasters.spotify.com",
+     "da": null,
+     "daRaw": "",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "google-stack-cloud-podcast-castbox-fm",
+     "name": "castbox.fm",
+     "url": "https://castbox.fm/episode/Get-First-1%2C000-Paying-users-for-Your-Saas-Sales-Organically-id6151137-id701760190?country=us",
+     "domain": "castbox.fm",
+     "da": null,
+     "daRaw": "",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 200",
+     "knownDead": false
+    },
+    {
+     "id": "google-stack-cloud-podcast-iheart-com",
+     "name": "iheart.com",
+     "url": "https://www.iheart.com/podcast/269-get-first-1000-paying-user-176524741/episode/get-first-1000-paying-users-for-176524744/",
+     "domain": "iheart.com",
+     "da": null,
+     "daRaw": "",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "google-stack-cloud-podcast-podcloud-fr",
+     "name": "podcloud.fr",
+     "url": "https://podcloud.fr/podcast/tricks-synthetic-podcast-2017/episode/episode-201-counting-down-allen-toussaint",
+     "domain": "podcloud.fr",
+     "da": null,
+     "daRaw": "",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 200",
+     "knownDead": false
+    },
+    {
+     "id": "google-stack-cloud-podcast-pca-st",
+     "name": "pca.st",
+     "url": "https://pca.st/f4rw2rkr",
+     "domain": "pca.st",
+     "da": null,
+     "daRaw": "",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "google-stack-cloud-podcast-podchaser-com",
+     "name": "podchaser.com",
+     "url": "https://www.podchaser.com/podcasts/get-first-1000-paying-users-fo-5728857",
+     "domain": "podchaser.com",
+     "da": null,
+     "daRaw": "",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 403",
+     "knownDead": false
+    },
+    {
+     "id": "google-stack-cloud-podcast-podcasts-com",
+     "name": "podcasts.com",
+     "url": "https://www.podcasts.com/get-first-1000-paying-users-for-your-saas-sales-organically/episode/get-first-1000-paying-users-for-your-saas-sales-organically",
+     "domain": "podcasts.com",
+     "da": null,
+     "daRaw": "",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 403",
+     "knownDead": false
+    },
+    {
+     "id": "google-stack-cloud-podcast-podcastaddict-com",
+     "name": "podcastaddict.com",
+     "url": "https://podcastaddict.com/?id=https%3A%2F%2Fanchor.fm%2Fs%2Ff649aa10%2Fpodcast%2Fplay%2F86768880%2Fhttps%253A%252F%252Fd3ctxlq1ktw2nl.cloudfront.net%252Fstaging%252F2024-4-15%252F323687d3-ca1e-39fe-961d-017b6a6949aa.mp3&podcastId=5132169",
+     "domain": "podcastaddict.com",
+     "da": null,
+     "daRaw": "",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 403",
+     "knownDead": false
+    },
+    {
+     "id": "google-stack-cloud-podcast-podcast-ausha-co",
+     "name": "podcast.ausha.co",
+     "url": "https://podcast.ausha.co/get-first-1-000-paying-users-for-your-saas-sales-organically/get-first-1-000-paying-users-for-your-saas-sales-organically",
+     "domain": "podcast.ausha.co",
+     "da": null,
+     "daRaw": "",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 308",
+     "knownDead": false
+    },
+    {
+     "id": "google-stack-cloud-podcast-deezer-com",
+     "name": "deezer.com",
+     "url": "https://www.deezer.com/us/show/1000934852?host=0&utm_campaign=clipboard-generic&utm_source=user_sharing&utm_content=talk_show-1000934852&deferredFl=1",
+     "domain": "deezer.com",
+     "da": null,
+     "daRaw": "",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "google-stack-cloud-podcast-get-first-1-000-paying-users-for-your-saas-sales-orga",
+     "name": "get-first-1-000-paying-users-for-your-saas-sales-organically.simplecast.com",
+     "url": "https://get-first-1-000-paying-users-for-your-saas-sales-organically.simplecast.com/episodes/get-first-1-000-paying-users-for-your-saas-sales-organically",
+     "domain": "get-first-1-000-paying-users-for-your-saas-sales-organically.simplecast.com",
+     "da": null,
+     "daRaw": "",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 200",
+     "knownDead": false
+    },
+    {
+     "id": "google-stack-cloud-podcast-podcastindex-org",
+     "name": "podcastindex.org",
+     "url": "https://podcastindex.org/podcast/7116701",
+     "domain": "podcastindex.org",
+     "da": null,
+     "daRaw": "",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 200",
+     "knownDead": false
+    }
+   ]
+  },
+  {
+   "name": "Blog Comments",
+   "guidance": "Please find your relevant blogs, these are just examples for elaboration.",
+   "sites": [
+    {
+     "id": "blog-comments-shoutmeloud-com",
+     "name": "shoutmeloud.com",
+     "url": "https://www.shoutmeloud.com/",
+     "domain": "shoutmeloud.com",
+     "da": 77,
+     "daRaw": "77",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 200",
+     "knownDead": false
+    },
+    {
+     "id": "blog-comments-templatemonster-com",
+     "name": "templatemonster.com",
+     "url": "https://www.templatemonster.com/blog/",
+     "domain": "templatemonster.com",
+     "da": 88,
+     "daRaw": "88",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "blog-comments-iag-me",
+     "name": "iag.me",
+     "url": "https://iag.me",
+     "domain": "iag.me",
+     "da": 48,
+     "daRaw": "48",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 200",
+     "knownDead": false
+    },
+    {
+     "id": "blog-comments-abeautifulmess-com",
+     "name": "abeautifulmess.com",
+     "url": "https://abeautifulmess.com/",
+     "domain": "abeautifulmess.com",
+     "da": 76,
+     "daRaw": "76",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 200",
+     "knownDead": false
+    }
+   ]
+  },
+  {
+   "name": "Guest Posts",
+   "guidance": "If your keywords are stuck and not moving furhter after reaching a specific postion like page 2, 3, 4. Now is the time for Guest posts,, Criteria has been told in Off-page Sessions",
+   "sites": []
+  },
+  {
+   "name": "Article Marketing",
+   "guidance": "",
+   "sites": [
+    {
+     "id": "article-marketing-behance-net",
+     "name": "behance.net",
+     "url": "https://www.behance.net/",
+     "domain": "behance.net",
+     "da": 94,
+     "daRaw": "94",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "article-marketing-minds-com",
+     "name": "minds.com",
+     "url": "https://www.minds.com/blog/",
+     "domain": "minds.com",
+     "da": 87,
+     "daRaw": "87",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "article-marketing-medium-com",
+     "name": "medium.com",
+     "url": "https://medium.com/",
+     "domain": "medium.com",
+     "da": 95,
+     "daRaw": "95",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 403",
+     "knownDead": false
+    },
+    {
+     "id": "article-marketing-flipsnack-com",
+     "name": "flipsnack.com",
+     "url": "https://www.flipsnack.com/",
+     "domain": "flipsnack.com",
+     "da": 73,
+     "daRaw": "73",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "article-marketing-kinja-com",
+     "name": "kinja.com",
+     "url": "https://kinja.com/",
+     "domain": "kinja.com",
+     "da": 91,
+     "daRaw": "91",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 429",
+     "knownDead": false
+    },
+    {
+     "id": "article-marketing-wn-com",
+     "name": "wn.com",
+     "url": "http://wn.com/",
+     "domain": "wn.com",
+     "da": 91,
+     "daRaw": "91",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 200",
+     "knownDead": false
+    },
+    {
+     "id": "article-marketing-kiwibox-com",
+     "name": "kiwibox.com",
+     "url": "https://www.kiwibox.com/",
+     "domain": "kiwibox.com",
+     "da": 94,
+     "daRaw": "94",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    }
+   ]
+  },
+  {
+   "name": "Slides / Document Sharing",
+   "guidance": "",
+   "sites": [
+    {
+     "id": "slides-document-sharing-yumpu-com",
+     "name": "yumpu.com",
+     "url": "https://www.yumpu.com/en",
+     "domain": "yumpu.com",
+     "da": 88,
+     "daRaw": "88",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "slides-document-sharing-slideshare-net",
+     "name": "slideshare.net",
+     "url": "https://www.slideshare.net/",
+     "domain": "slideshare.net",
+     "da": 96,
+     "daRaw": "96",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 301",
+     "knownDead": false
+    },
+    {
+     "id": "slides-document-sharing-issuu-com",
+     "name": "issuu.com",
+     "url": "https://issuu.com/oliviadavid/",
+     "domain": "issuu.com",
+     "da": 94,
+     "daRaw": "94",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 200",
+     "knownDead": false
+    },
+    {
+     "id": "slides-document-sharing-scribd-com",
+     "name": "scribd.com",
+     "url": "https://www.scribd.com/",
+     "domain": "scribd.com",
+     "da": 92,
+     "daRaw": "92",
+     "reachability": "reachable",
+     "reachabilityNote": "HTTPS HEAD responded 302",
+     "knownDead": false
+    }
+   ]
+  }
+ ]
+}
