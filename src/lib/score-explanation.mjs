@@ -94,7 +94,7 @@ export function buildScoreExplanation(audit = {}) {
           name: i.name, status: String(i.priority).toLowerCase(),
           fix: i.solution || i.recommendation || i.fix || '',
         }));
-      legacyNote = 'This older audit did not store per-check points, so exact points per fix are not available. ' +
+      legacyNote = 'This older audit did not store per-check points, so exact points per fix were not stored. ' +
         'The issues below are what is holding this score down — fix them and re-run the audit for a points breakdown.';
     }
 
