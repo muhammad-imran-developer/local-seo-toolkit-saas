@@ -3,7 +3,7 @@ import { useEffect, useState } from 'react';
 import Link from 'next/link';
 import {
   Globe, MapPin, Building2, KeyRound, Swords, Braces, Wrench, PenLine,
-  FolderKanban, FileText, ArrowRight,
+  FolderKanban, FileText, ArrowRight, BookMarked,
 } from 'lucide-react';
 import { getSettings, loadPlatformSettings, restoreSession, isSupabaseConfigured } from '@/lib/store';
 import { ModeBadge } from '@/components/ui';
@@ -12,14 +12,15 @@ import { ModeBadge } from '@/components/ui';
 // gray-900/600/500 text, Lucide icons. No navy hero.
 const TOOLS = [
   { key: 'audit', Icon: Globe, title: 'Website SEO Audit', href: '/dashboard/audit', desc: 'Crawl up to 50 pages and get technical, on-page, content and local scores with prioritised fixes for every issue found.' },
-  { key: 'local-audit', Icon: MapPin, title: 'Local SEO Audit', href: '/dashboard/local-audit', desc: 'Check NAP consistency signals, local landing pages, schema, reviews and location keywords — verified checks clearly separated from manual ones.' },
-  { key: 'gbp-audit', Icon: Building2, title: 'GBP Audit', href: '/dashboard/gbp-audit', desc: 'Score a Google Business Profile against a best-practice checklist: categories, description, hours, photos, reviews, posts and Q&A.' },
+  { key: 'local-audit', Icon: MapPin, title: 'Local SEO Audit', href: '/dashboard/local-audit', desc: 'Check NAP consistency signals, local landing pages, schema, maps embed and location keywords on the website.' },
+  { key: 'gbp-audit', Icon: Building2, title: 'GBP Audit', href: '/dashboard/gbp-audit', desc: 'Check GBP evidence from the website link, then score the profile against a 24-factor checklist you verify yourself.' },
   { key: 'keywords', Icon: KeyRound, title: 'Keyword Research', href: '/dashboard/keywords', desc: 'Generate local keyword ideas by service and city, grouped by search intent, ready to plan pages and content around.' },
   { key: 'competitors', Icon: Swords, title: 'Competitor Analysis', href: '/dashboard/competitors', desc: 'Compare your site against local competitors on titles, content depth, schema and local signals, side by side.' },
   { key: 'schema', Icon: Braces, title: 'Schema Tools', href: '/dashboard/schema', desc: 'Build valid LocalBusiness, FAQ, Review and Service JSON-LD schema with a form — no code writing needed.' },
   { key: 'tools', Icon: Wrench, title: 'SEO Tools', href: '/dashboard/tools', desc: 'A toolbox of everyday utilities: meta tag checker, robots.txt and sitemap checks, word counter, slug and UTM builders.' },
   { key: 'content-tools', Icon: PenLine, title: 'Content Tools', href: '/dashboard/content-tools', desc: 'Draft GBP posts, review replies, service descriptions and local landing page outlines from structured templates.' },
   { key: 'projects', Icon: FolderKanban, title: 'Clients & Projects', href: '/dashboard/projects', desc: 'Organise clients, their websites and projects so every audit and report is attached to the right business.' },
+  { key: 'citations', Icon: BookMarked, title: 'Citations & Off-Page', href: '/dashboard/citations', desc: 'Track citation submissions and off-page work per client: status, dates, live URLs and NAP consistency.' },
   { key: 'reports', Icon: FileText, title: 'PDF Reports', href: '/dashboard/reports', desc: 'Turn audit results into clean, client-ready PDF reports you can download and send.' },
 ];
 
@@ -100,7 +101,7 @@ export default function HomePage() {
           )}
         </div>
         <p className="mt-5 text-[13px] text-gray-400">
-          Free to use · Real page crawling · Honest pass / fail / manual checks · PDF reports
+          Free to use · Real page crawling · Measured checks only · PDF reports
         </p>
       </section>
 
@@ -108,7 +109,7 @@ export default function HomePage() {
       <section id="tools" className="mx-auto max-w-[1180px] px-4 pb-4 pt-8 md:px-6">
         <h2 className="text-center text-2xl font-bold text-gray-900 dark:text-gray-50 md:text-3xl">Everything you need for local SEO</h2>
         <p className="mx-auto mb-9 mt-3 max-w-xl text-center leading-relaxed text-gray-500">
-          Ten connected tools that share your clients, projects and audit history — run an audit once, reuse the data everywhere.
+          Connected tools that share your clients, projects and audit history — run an audit once, reuse the data everywhere.
         </p>
         <div className="grid gap-4" style={{ gridTemplateColumns: 'repeat(auto-fit,minmax(250px,1fr))' }}>
           {TOOLS.map((t) => (

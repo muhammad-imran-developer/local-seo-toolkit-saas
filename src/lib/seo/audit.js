@@ -117,7 +117,7 @@ export function buildAuditReport(crawl, opts = {}) {
       finalUrl: (crawl && crawl.finalUrl) || startUrl,
       generatedAt: new Date().toISOString(),
       auditInputs: { targetKeyword: opts.targetKeyword || '', brandName: opts.brandName || '' },
-      scorecard: buildScorecard({ issues, manualData: opts.manualData || null }),
+      scorecard: buildScorecard({ issues }),
       crawlMeta: {
         partial: false, partialReasons: [], queueRemaining: (crawl && crawl.queueRemaining) || 0,
         queuedUrls: (crawl && crawl.queuedUrls) || [], pagesCrawled: 0,
@@ -1669,8 +1669,7 @@ export function buildAuditReport(crawl, opts = {}) {
       checks: checkBreakdown,
     },
     auditInputs: { targetKeyword, brandName },
-    manualData: opts.manualData || null,
-    scorecard: buildScorecard({ issues, scoreBreakdown: { checks: checkBreakdown }, manualData: opts.manualData || null }),
+    scorecard: buildScorecard({ issues, scoreBreakdown: { checks: checkBreakdown } }),
     signals: {
       schemaInventory: inventory,
       analytics: {

@@ -56,8 +56,7 @@ export default function KeywordsPage() {
       <div className="card fade" style={{ padding: 22, marginBottom: 20 }}>
         <h2 style={{ fontWeight: 600, fontSize: 17, marginBottom: 4 }}>Local keyword generator</h2>
         <p style={{ color: 'var(--muted)', fontSize: 14, marginBottom: 16 }}>
-          Builds intent-grouped local keyword ideas with page mapping. Search volume, difficulty and CPC need a paid
-          data provider, so those columns honestly show “Unavailable” instead of invented numbers.
+          Builds intent-grouped local keyword ideas with page mapping for your service and city pages.
         </p>
         <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(200px,1fr))', gap: 14 }}>
           <div><label className="lbl">Seed keyword *</label>
@@ -84,7 +83,6 @@ export default function KeywordsPage() {
           <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginBottom: 16 }}>
             <span className="badge b-info">{result.total ?? result.groups.reduce((n, g) => n + (g.keywords?.length || 0), 0)} keywords</span>
             <span className="badge b-gray">{result.groups.length} intent groups</span>
-            <span className="badge b-warn">Volume / difficulty / CPC: Unavailable (no paid data source)</span>
           </div>
           {result.groups.map((g, gi) => (
             <div key={gi} className="card" style={{ padding: 20, marginBottom: 16, overflowX: 'auto' }}>
@@ -93,7 +91,7 @@ export default function KeywordsPage() {
                 <span className="badge b-gray" style={{ marginLeft: 6 }}>{g.keywords?.length || 0}</span>
               </h3>
               <table>
-                <thead><tr><th>Keyword</th><th>Intent</th><th>Page type</th><th>Suggested page</th><th>Volume</th><th>Difficulty</th><th>CPC</th></tr></thead>
+                <thead><tr><th>Keyword</th><th>Intent</th><th>Page type</th><th>Suggested page</th></tr></thead>
                 <tbody>
                   {(g.keywords || []).map((k, ki) => (
                     <tr key={ki}>
@@ -101,9 +99,6 @@ export default function KeywordsPage() {
                       <td>{k.intent || g.intent || '—'}</td>
                       <td>{k.pageType || '—'}</td>
                       <td style={{ color: '#2563eb' }}>{k.suggestedPage || '—'}</td>
-                      <td><span className="badge b-gray">Unavailable</span></td>
-                      <td><span className="badge b-gray">Unavailable</span></td>
-                      <td><span className="badge b-gray">Unavailable</span></td>
                     </tr>
                   ))}
                 </tbody>

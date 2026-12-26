@@ -41,14 +41,13 @@ export default function CitationsPage() {
   const [search, setSearch] = useState('');
   const [typeFilter, setTypeFilter] = useState('');
   const [valueFilter, setValueFilter] = useState('');
-  const [daMin, setDaMin] = useState('');
   const [reachFilter, setReachFilter] = useState('');
   const [showCount, setShowCount] = useState(PAGE_SIZE);
   const [categoryFilter, setCategoryFilter] = useState('');
   // entry editing
   const [editId, setEditId] = useState('');
   const [editForm, setEditForm] = useState({});
-  const [customForm, setCustomForm] = useState({ siteName: '', targetUrl: '', category: OFFPAGE_CATEGORIES[0], da: '', anchorText: '', status: 'Not Started', submissionDate: '', liveUrl: '', notes: '' });
+  const [customForm, setCustomForm] = useState({ siteName: '', targetUrl: '', category: OFFPAGE_CATEGORIES[0], anchorText: '', status: 'Not Started', submissionDate: '', liveUrl: '', notes: '' });
 
   const refresh = () => {
     if (!user) return;
@@ -77,10 +76,9 @@ export default function CitationsPage() {
     if (search && !`${s.name} ${s.domain} ${s.notes}`.toLowerCase().includes(search.toLowerCase())) return false;
     if (typeFilter && s.type !== typeFilter) return false;
     if (valueFilter && s.value !== valueFilter) return false;
-    if (daMin !== '' && (s.da == null || s.da < Number(daMin))) return false;
     if (reachFilter && s.reachability !== reachFilter) return false;
     return true;
-  }), [search, typeFilter, valueFilter, daMin, reachFilter]);
+  }), [search, typeFilter, valueFilter, reachFilter]);
   const types = useMemo(() => [...new Set(citationsData.sites.map((s) => s.type))], []);
   const values = ['Very High', 'High', 'Medium', 'Low'];
 
@@ -116,7 +114,7 @@ export default function CitationsPage() {
     if (errors.length) { toast(errors[0], 'error'); return; }
     if (persist(addEntry(entries, { ...entry, addedAt: new Date().toISOString() }), `Added custom off-page opportunity ${entry.siteName} for ${clientName}`)) {
       toast('Custom opportunity added.');
-      setCustomForm({ siteName: '', targetUrl: '', category: OFFPAGE_CATEGORIES[0], da: '', anchorText: '', status: 'Not Started', submissionDate: '', liveUrl: '', notes: '' });
+      setCustomForm({ siteName: '', targetUrl: '', category: OFFPAGE_CATEGORIES[0], anchorText: '', status: 'Not Started', submissionDate: '', liveUrl: '', notes: '' });
     }
   }
   function startEdit(e) { setEditId(e.id); setEditForm({ ...e }); }
@@ -158,7 +156,6 @@ export default function CitationsPage() {
             {selectField(editForm, setEditForm, 'category', 'Category', OFFPAGE_CATEGORIES)}
             {field(editForm, setEditForm, 'targetUrl', 'Target URL / site', 'https://…')}
             {field(editForm, setEditForm, 'anchorText', 'Anchor text', 'e.g. Austin plumber')}
-            {field(editForm, setEditForm, 'da', 'DA (manual, unverified)', '0–100', 'number')}
           </>}
       {field(editForm, setEditForm, 'notes', 'Notes', 'Anything to remember')}
       <div style={{ display: 'flex', gap: 8, alignItems: 'flex-end' }}>
@@ -188,8 +185,8 @@ export default function CitationsPage() {
                   </div>
                   <div style={{ fontSize: 13, color: 'var(--muted)' }}>
                     {tab === 'citations'
-                      ? [e.type, e.da != null ? `DA ${e.da} (as listed, unverified)` : 'DA not listed', e.value, `NAP: ${e.napConsistency || 'Not checked'}`].filter(Boolean).join(' · ')
-                      : [e.category, e.da != null ? `DA ${e.da} (manual, unverified)` : 'DA not set', e.anchorText && `Anchor: ${e.anchorText}`].filter(Boolean).join(' · ')}
+                      ? [e.type, e.value, `NAP: ${e.napConsistency || 'Not checked'}`].filter(Boolean).join(' · ')
+                      : [e.category, e.anchorText && `Anchor: ${e.anchorText}`].filter(Boolean).join(' · ')}
                     {e.submissionDate ? ` · Submitted ${e.submissionDate}` : ''}
                   </div>
                   {e.liveUrl && <div style={{ fontSize: 13 }}><a href={e.liveUrl} target="_blank" rel="noreferrer" style={{ color: '#2563eb' }}>Live listing <ExternalLink size={12} style={{ display: 'inline', verticalAlign: '-1px' }} /></a></div>}
@@ -225,7 +222,7 @@ export default function CitationsPage() {
       <div className="card fade" style={{ padding: 22 }}>
         <h2 style={{ fontWeight: 600, fontSize: 16, marginBottom: 4 }}>Citation directory ({directory.length} of {citationsData.sites.length})</h2>
         <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 14 }}>
-          DA as listed in source sheet — unverified. Reachability checked {citationsData.meta.reachability.checkedAt} (DNS + HEAD):
+          Reachability checked {citationsData.meta.reachability.checkedAt} (DNS + HEAD):
           {' '}{citationsData.meta.reachability.reachable} reachable, {citationsData.meta.reachability.unreachable} unreachable,
           {' '}{citationsData.meta.reachability.unverified} unverified. Unreachable sites are flagged, never silently removed.
         </p>
@@ -241,9 +238,6 @@ export default function CitationsPage() {
             <select className="inp" value={valueFilter} onChange={(e) => { setValueFilter(e.target.value); setShowCount(PAGE_SIZE); }}>
               <option value="">All values</option>{values.map((v) => <option key={v}>{v}</option>)}
             </select></div>
-          <div><label className="lbl">Min DA (as listed)</label>
-            <input className="inp" type="number" min="0" max="100" placeholder="e.g. 50" value={daMin}
-              onChange={(e) => { setDaMin(e.target.value); setShowCount(PAGE_SIZE); }} /></div>
           <div><label className="lbl">Reachability</label>
             <select className="inp" value={reachFilter} onChange={(e) => { setReachFilter(e.target.value); setShowCount(PAGE_SIZE); }}>
               <option value="">All</option>
@@ -259,8 +253,7 @@ export default function CitationsPage() {
               <div style={{ flex: 1, minWidth: 240 }}>
                 <div style={{ fontWeight: 600 }}>{s.name} <ReachBadge site={s} /></div>
                 <div style={{ fontSize: 13, color: 'var(--muted)' }}>
-                  {[s.type, s.da != null ? `DA ${s.da}` : (s.daRaw ? `DA ${s.daRaw}` : 'DA not listed'),
-                    s.value || 'Value not listed', s.notes].filter(Boolean).join(' · ')}
+                  {[s.type, s.value || 'Value not listed', s.notes].filter(Boolean).join(' · ')}
                 </div>
                 {s.submissionUrl
                   ? <div style={{ fontSize: 13 }}><a href={s.submissionUrl} target="_blank" rel="noreferrer" style={{ color: '#2563eb' }}>Submission page <ExternalLink size={12} style={{ display: 'inline', verticalAlign: '-1px' }} /></a></div>
@@ -306,7 +299,6 @@ export default function CitationsPage() {
           {field(customForm, setCustomForm, 'siteName', 'Site / opportunity *', 'e.g. Local chamber blog')}
           {field(customForm, setCustomForm, 'targetUrl', 'Target URL / site', 'https://…')}
           {selectField(customForm, setCustomForm, 'category', 'Category', OFFPAGE_CATEGORIES)}
-          {field(customForm, setCustomForm, 'da', 'DA (manual, unverified)', '0–100', 'number')}
           {field(customForm, setCustomForm, 'anchorText', 'Anchor text', 'e.g. Austin plumber')}
           {selectField(customForm, setCustomForm, 'status', 'Status', TRACKER_STATUSES)}
           {field(customForm, setCustomForm, 'submissionDate', 'Date', '', 'date')}
@@ -323,7 +315,7 @@ export default function CitationsPage() {
       <div className="card fade" style={{ padding: 22 }}>
         <h2 style={{ fontWeight: 600, fontSize: 16, marginBottom: 4 }}>Off-page opportunities from strategy sheet</h2>
         <p style={{ fontSize: 13, color: 'var(--muted)', marginBottom: 14 }}>
-          DA as listed in source sheet — unverified. Reachability checked {offpageData.meta.reachability.checkedAt} (DNS + HEAD):
+          Reachability checked {offpageData.meta.reachability.checkedAt} (DNS + HEAD):
           {' '}{offpageData.meta.reachability.reachable} reachable, {offpageData.meta.reachability.unreachable} unreachable,
           {' '}{offpageData.meta.reachability.unverified} unverified. Known discontinued platforms are flagged not recommended.
           Some listed URLs are example links from the source sheet — replace with your own target after adding.
@@ -345,7 +337,6 @@ export default function CitationsPage() {
                 <div style={{ flex: 1, minWidth: 240 }}>
                   <div style={{ fontWeight: 600 }}>{s.name} <ReachBadge site={s} /></div>
                   <div style={{ fontSize: 13, color: 'var(--muted)', wordBreak: 'break-all' }}>
-                    {s.da != null ? `DA ${s.da} · ` : 'DA not listed · '}
                     <a href={s.url} target="_blank" rel="noreferrer" style={{ color: '#2563eb' }}>{s.url}</a>
                   </div>
                   {s.knownDead && <div style={{ fontSize: 13, color: '#991b1b' }}>{s.reachabilityNote}</div>}
@@ -372,7 +363,6 @@ export default function CitationsPage() {
         <p style={{ fontSize: 14, color: 'var(--muted)' }}>
           Tracking only — this tool does <strong>not</strong> submit citations or build links automatically.
           You submit on each site yourself, then record status, date, live URL and NAP consistency here.
-          DA values are as listed in the source sheets (or entered manually) and are unverified.
         </p>
       </div>
 

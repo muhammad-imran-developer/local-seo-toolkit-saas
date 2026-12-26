@@ -47,8 +47,6 @@ export async function POST(req) {
   const limit = Math.max(1, Math.min(50, Number(body.limit) || 50));
   const targetKeyword = typeof body.targetKeyword === 'string' ? body.targetKeyword.trim().slice(0, 120) : '';
   const brandName = typeof body.brandName === 'string' ? body.brandName.trim().slice(0, 120) : '';
-  const manualData = body.manualData && typeof body.manualData === 'object' && !Array.isArray(body.manualData)
-    && JSON.stringify(body.manualData).length <= 20000 ? body.manualData : null;
 
   const validation = await validatePublicUrl(url);
   if (!validation.ok) {
@@ -57,7 +55,7 @@ export async function POST(req) {
 
   try {
     const crawl = await crawlSite(validation.url.toString(), { limit });
-    const report = buildAuditReport(crawl, { targetKeyword, brandName, manualData });
+    const report = buildAuditReport(crawl, { targetKeyword, brandName });
     const first = crawl.pages[0];
     if (crawl.pages.length === 0 || (first && first.status === 0)) {
       return Response.json(

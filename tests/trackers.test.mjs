@@ -29,14 +29,14 @@ check('citations deduped by domain+name, unique ids', () => {
   // yelp.com appears twice in the sheet (metadata + bare tier list) -> once, with metadata
   const yelp = citations.sites.filter((s) => s.domain === 'yelp.com');
   assert.equal(yelp.length, 1);
-  assert.equal(yelp[0].da, 93);
+  assert.ok(!('da' in yelp[0]));
 });
 
 check('citations fields sane; DA labelled unverified; reachability tallies add up', () => {
-  assert.match(citations.meta.daNote, /unverified/);
+  assert.ok(!('daNote' in citations.meta));
   for (const s of citations.sites) {
     assert.ok(s.name && s.domain, `missing name/domain: ${JSON.stringify(s)}`);
-    assert.ok(s.da === null || (s.da >= 0 && s.da <= 100));
+    assert.ok(!('da' in s));
     assert.ok(['reachable', 'unreachable', 'unverified'].includes(s.reachability));
     if (s.submissionUrl) assert.match(s.submissionUrl, /^https?:\/\//);
   }
@@ -92,7 +92,7 @@ check('tracker entry factories + CRUD are immutable', () => {
   assert.equal(e2.targetUrl, seed.url);
 });
 
-check('validation: status/date/URL/DA/NAP rules', () => {
+check('validation: status/date/URL/NAP rules, DA stripped', () => {
   assert.deepEqual(validateTrackerEntry({ siteName: 'Yelp' }, 'citations').errors, []);
   assert.ok(validateTrackerEntry({ siteName: '' }, 'citations').errors.length);
   assert.ok(validateTrackerEntry({ siteName: 'Yelp', status: 'Live' }, 'citations').errors.some((e) => /live URL/i.test(e)));
@@ -101,9 +101,7 @@ check('validation: status/date/URL/DA/NAP rules', () => {
   const bad = validateTrackerEntry({ siteName: 'X', status: 'Bogus', napConsistency: 'Bogus' }, 'citations');
   assert.equal(bad.entry.status, 'Not Started');
   assert.equal(bad.entry.napConsistency, 'Not checked');
-  assert.ok(validateTrackerEntry({ siteName: 'X', da: '140' }, 'offpage').errors.length);
-  assert.equal(validateTrackerEntry({ siteName: 'X', da: '55' }, 'offpage').entry.da, 55);
-  assert.equal(validateTrackerEntry({ siteName: 'X', da: '' }, 'offpage').entry.da, null);
+  assert.ok(!('da' in validateTrackerEntry({ siteName: 'X', da: '55' }, 'offpage').entry));
   assert.equal(validateTrackerEntry({ siteName: 'X', category: 'Nope' }, 'offpage').entry.category, 'Foundational Links');
 });
 

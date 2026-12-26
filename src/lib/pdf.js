@@ -1,7 +1,7 @@
 // White-label PDF audit report generator (jsPDF) — Master SEO Audit format
-// (Phase 5, 2026-12-26): cover page, executive-summary top-9, 32-element
+// cover page, executive-summary top-9, measured-elements
 // Master Scorecard (/10 RAG), per-element Analysis / Recommendations /
-// Guidelines, manual-data sections, 90-day roadmap and conclusion, keeping
+// Guidelines, 90-day roadmap and conclusion, keeping
 // every honesty section (score boxes, counts, partial-crawl banner +
 // coverage + queued URLs, verified broken links, Not Tested + complete
 // not-tested links, score explanation, recommended actions).
@@ -12,17 +12,16 @@
 // also works in Node (sample-report generation / tests).
 //
 // Honesty rules: scores/counts are the saved audit's exact values, never
-// recalculated here. The scorecard comes from the stored scorecard when
-// present, else is derived from the stored score breakdown / issues and
-// labelled approximate for older audits. Manual data is labelled Manual
-// with source + date; missing data is Unavailable / Not Tested, never faked.
+// recalculated here. The scorecard is rebuilt from the stored score
+// breakdown / issues (labelled approximate for older audits) so removed
+// paid-data elements never appear. Elements requiring paid data are not
+// included — this toolkit uses free measured data only.
 
 import { resolveDisplayTitle } from './seo/issue-labels.mjs';
 import { crawlCoverage, unverifiedLinksOf, brokenLinkCount } from './reporting-exports.mjs';
 import { buildScoreExplanation } from './score-explanation.mjs';
 import { buildScorecard, SCORECARD_ELEMENTS, SCORECARD_GAPS } from './scorecard.mjs';
 import { buildExecSummary, buildRoadmapPreview, ELEMENT_GUIDELINES } from './scorecard-insights.mjs';
-import { MANUAL_SECTIONS } from './manual-data.mjs';
 import { normalizeGbpFactors, gbpFactorScore, gbpMetricsList, GBP_MANUAL_LABEL } from './gbp-factors.mjs';
 
 const NAVY = [15, 42, 74];
@@ -37,10 +36,7 @@ const GREEN = [22, 163, 74];
 const BG_SOFT = [248, 250, 252];
 const RAG_COLORS = { red: RED, amber: AMBER, green: GREEN };
 const RAG_LABELS = { red: 'Red', amber: 'Amber', green: 'Green' };
-const STATUS_LABELS = {
-  measured: 'Measured', manual: 'Manual',
-  unavailable: 'Unavailable', 'not-tested': 'Not Tested',
-};
+const STATUS_LABELS = { measured: 'Measured', 'not-tested': 'Not Tested' };
 
 const PAGE_W = 210;
 const PAGE_H = 297;
@@ -153,17 +149,12 @@ function competitorRows(competitor, audit) {
   return null;
 }
 
-// Scorecard for the PDF: stored scorecard wins (it was saved with the audit
-// and updated when manual data was saved); otherwise derive from the stored
-// breakdown/issues. Older audits without either get an approximate label.
+// Scorecard for the PDF: always rebuilt from stored breakdown/issues so
+// older saved audits never show removed paid-data elements.
 function pdfScorecard(audit, normalizedIssues) {
-  if (audit?.scorecard?.elements?.length) {
-    return { scorecard: audit.scorecard, approximate: audit.scorecard.derivedFrom === 'stored-issues' };
-  }
   const scorecard = buildScorecard({
     issues: normalizedIssues,
     scoreBreakdown: audit?.scoreBreakdown || null,
-    manualData: audit?.manualData || null,
   });
   return { scorecard, approximate: scorecard.derivedFrom !== 'score-breakdown' };
 }
@@ -463,8 +454,8 @@ export async function generateReportPdf(input = {}) {
     const note = `Confidential: this report was prepared solely for ${client || 'the client named above'}`
       + ` by ${preparedByText}. Please do not distribute it outside your organisation without permission. `
       + 'Scores and findings cover only the pages actually crawled (see crawl coverage below); '
-      + 'manually entered data is labelled Manual with its source and date, and anything that could not '
-      + 'be measured is labelled Unavailable or Not Tested — never estimated.';
+      + 'elements requiring paid data are not included — this toolkit uses free measured data only, '
+      + 'and anything that could not be measured is labelled Not Tested — never estimated.';
     doc.setFont('helvetica', 'normal');
     doc.setFontSize(9);
     const noteLines = doc.splitTextToSize(note, CONTENT_W - 8);
@@ -616,7 +607,7 @@ export async function generateReportPdf(input = {}) {
   paragraph(
     'The nine priorities below are derived from this audit\'s real issues and Master Scorecard '
     + '(critical issues and biggest point losses first, then warnings and the weakest scored '
-    + 'elements, then the currently Unavailable / Not Tested elements to measure and build out).',
+    + 'elements, then any Not Tested elements to measure and build out).',
     { size: 9.5, color: MUTED },
   );
   const exec = buildExecSummary(auditForInsights, scorecard);
@@ -638,13 +629,13 @@ export async function generateReportPdf(input = {}) {
     }
   }
 
-  /* ================= Master Scorecard (32 elements) ================= */
-  sectionTitle('Master Scorecard — 32 Elements');
+  /* ================= Master Scorecard (measured elements) ================= */
+  sectionTitle(`Master Scorecard — ${scorecard.totalElements} Measured Elements`);
   paragraph(
     'Each element is scored /10: Measured elements score 10 x (points earned / points possible) '
     + 'across their mapped checks that actually ran; Not Tested checks are excluded from both sides. '
-    + 'Manual elements score only from an explicitly entered manual score with source + date. '
-    + 'Unavailable and Not Tested elements have no score — they are never given a fake /10. '
+    + 'Elements requiring paid data are not included — this toolkit uses free measured data only. '
+    + 'Not Tested elements have no score — they are never given a fake /10. '
     + 'RAG: Red below 4, Amber 4–7.9, Green 8 and above. Group averages use scored elements only. '
     + 'Template group weights are shown for layout only and do not change the overall score formula '
     + '(30% Technical + 30% On-Page + 20% Content + 20% Local).',
@@ -660,7 +651,7 @@ export async function generateReportPdf(input = {}) {
   }
   paragraph(
     `${scorecard.scoredElements} of ${scorecard.totalElements} elements scored; `
-    + `${scorecard.totalElements - scorecard.scoredElements} Unavailable / Not Tested / manual-without-score.`,
+    + `${scorecard.totalElements - scorecard.scoredElements} Not Tested.`,
     { size: 10, color: NAVY_LIGHT, style: 'bold', gap: 3 },
   );
 
@@ -736,7 +727,7 @@ export async function generateReportPdf(input = {}) {
         doc.text('Not scored', scX(2) + 2.5, y + 5);
       }
       doc.setFont('helvetica', 'normal');
-      setColor(e.status === 'measured' ? GREEN : e.status === 'manual' ? ACCENT : MUTED);
+      setColor(e.status === 'measured' ? GREEN : MUTED);
       doc.text(STATUS_LABELS[e.status] || clean(e.status), scX(3) + 2.5, y + 5);
       y += rowH;
     });
@@ -754,23 +745,6 @@ export async function generateReportPdf(input = {}) {
     if (!issue.checkId) continue;
     if (!issuesByCheck.has(issue.checkId)) issuesByCheck.set(issue.checkId, []);
     issuesByCheck.get(issue.checkId).push(issue);
-  }
-  const manualData = (audit.manualData && typeof audit.manualData === 'object') ? audit.manualData : {};
-  const manualSectionByKey = new Map(MANUAL_SECTIONS.map((s) => [s.key, s]));
-
-  function manualEntryText(key) {
-    const entry = manualData[key];
-    if (!entry || typeof entry !== 'object') return null;
-    const section = manualSectionByKey.get(key);
-    const labelFor = (name) => section?.fields.find((f) => f.name === name)?.label || name;
-    const metrics = Object.entries(entry)
-      .filter(([k, v]) => !['score', 'source', 'date', 'note'].includes(k) && v !== null && v !== undefined && v !== '')
-      .map(([k, v]) => `${labelFor(k)}: ${v}`);
-    return {
-      score: typeof entry.score === 'number' ? entry.score : null,
-      source: clean(entry.source), date: clean(entry.date), note: clean(entry.note),
-      metrics,
-    };
   }
 
   for (const group of scorecard.groups || []) {
@@ -833,23 +807,6 @@ export async function generateReportPdf(input = {}) {
           { size: 8.5, color: MUTED, indent: 10, gap: 2 });
       }
 
-      // Manual data for this element, labelled with source/date.
-      if (def.manualKey) {
-        const manual = manualEntryText(def.manualKey);
-        if (manual && (manual.score != null || manual.metrics.length || manual.note)) {
-          labelled('Manual data',
-            `${manual.score != null ? `Manual score ${manual.score}/10. ` : 'Metrics entered without a manual score (no score invented). '}`
-            + `${manual.metrics.length ? `${manual.metrics.join('; ')}. ` : ''}`
-            + `${manual.note ? `${manual.note} ` : ''}`
-            + `(Source: ${manual.source || 'not recorded'}; Date: ${manual.date || 'not recorded'}; manually entered, not measured by the crawler.)`,
-            { size: 9.5 });
-        } else if (e.status === 'unavailable' || e.status === 'manual') {
-          labelled('Manual data',
-            `Unavailable — no manual data entered for this element yet. ${def.manualHint || ''}`,
-            { size: 9.5, color: MUTED });
-        }
-      }
-
       // Recommendations: fixes from mapped issues, else honest next step.
       const fixes = [];
       const seenFix = new Set();
@@ -867,7 +824,7 @@ export async function generateReportPdf(input = {}) {
         labelled('Recommendations', 'This element is in good shape — maintain it and re-check after site changes.');
       } else if (e.score == null) {
         labelled('Recommendations',
-          `Measure this element first (${STATUS_LABELS[e.status] || e.status}): ${def.manualHint || 're-run the audit with the missing input, then optimise.'}`);
+          'Re-run the audit with the missing input to measure this element, then optimise.');
       } else {
         labelled('Recommendations', ELEMENT_GUIDELINES[e.id] || 'Improve the mapped checks listed in the analysis above.');
       }
@@ -875,35 +832,6 @@ export async function generateReportPdf(input = {}) {
       // Guidelines (static best practice).
       if (ELEMENT_GUIDELINES[e.id]) labelled('Guidelines', ELEMENT_GUIDELINES[e.id], { color: MUTED });
       y += 2;
-    }
-  }
-
-  /* ================= Manual & unavailable data summary ================= */
-  sectionTitle('Manual Data & Unavailable Data');
-  paragraph(
-    'Data the crawler cannot measure (backlinks/authority, social, AI visibility, Core Web Vitals, '
-    + 'SERP features, cannibalization, competitor gaps) is only ever shown from manual entry with '
-    + 'source + date. Anything not entered is Unavailable — it is not estimated.',
-    { size: 9.5, color: MUTED },
-  );
-  for (const section of MANUAL_SECTIONS) {
-    const manual = manualEntryText(section.key);
-    const element = elementById.get(section.element);
-    if (manual && (manual.score != null || manual.metrics.length || manual.note)) {
-      bullet(
-        `${section.element} ${section.title} — Manual`
-        + `${manual.score != null ? `, score ${manual.score}/10` : ', metrics only (no score)'}`
-        + ` (source: ${manual.source || 'not recorded'}, date: ${manual.date || 'not recorded'})`
-        + `${manual.metrics.length ? `: ${manual.metrics.join('; ')}` : ''}`
-        + `${manual.note ? ` — ${manual.note}` : ''}`,
-        ACCENT, { size: 9.5 },
-      );
-    } else {
-      bullet(
-        `${section.element} ${section.title} — Unavailable (no manual data entered`
-        + `${element?.status === 'measured' ? '; website-side measured score shown in the scorecard' : ''}).`,
-        MUTED, { size: 9.5 },
-      );
     }
   }
 
@@ -951,7 +879,7 @@ export async function generateReportPdf(input = {}) {
     });
   } else {
     paragraph(
-      'Google Business Profile manual checklist (24 GMB factors + 11 metrics): Unavailable — '
+      'Google Business Profile manual checklist (24 GMB factors + 11 metrics): not included — '
       + 'no GBP checklist data was attached to this report. Run the GBP Audit and generate the '
       + 'report again to include it.',
       { size: 9.5, color: MUTED },
@@ -1166,7 +1094,7 @@ export async function generateReportPdf(input = {}) {
   /* ================= 90-Day Roadmap (Section 06) ================= */
   sectionTitle('90-Day Implementation Roadmap');
   paragraph(
-    'Derived from this audit\'s issues, Master Scorecard and manual-data gaps — foundation first, '
+    'Derived from this audit\'s issues and Master Scorecard — foundation first, '
     + 'then authority, then scale and measure. Re-audit at the end of each phase to verify fixes.',
     { size: 9.5, color: MUTED },
   );
@@ -1201,7 +1129,7 @@ export async function generateReportPdf(input = {}) {
     + `in this audit, with ${critical.length} critical issue(s), ${warnings.length} warning(s), `
     + `${passed.length} passed check(s) and ${notTested.length} not-tested check(s). `
     + `${scorecard.scoredElements} of ${scorecard.totalElements} Master Scorecard elements are scored; `
-    + 'the rest are Unavailable / Not Tested until the manual data or missing inputs are supplied — '
+    + 'the rest are Not Tested until the missing inputs are supplied — '
     + 'closing those gaps is part of the roadmap above, not a reason to delay the fixes.',
     { size: 10.5 },
   );
@@ -1209,7 +1137,7 @@ export async function generateReportPdf(input = {}) {
   [
     'Approve the Fix These First items and assign an owner + date for each.',
     'Work the 90-day roadmap phase by phase; re-run the audit after each phase to confirm fixes.',
-    'Enter the missing manual data (authority, social, AI visibility, Core Web Vitals, GBP checklist) with source + date so every element can be scored honestly.',
+    'Complete the GBP checklist in the GBP Audit tool and keep the profile, reviews and photos up to date.',
     'Keep the Google Business Profile updated, earn genuine reviews, and publish helpful local content regularly.',
     `Revisit this audit in 90 days (by ${revisitText}) and compare scores, scorecard elements and issue counts against this report.`,
   ].forEach((step) => bullet(step, ACCENT, { size: 10 }));

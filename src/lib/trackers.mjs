@@ -54,12 +54,7 @@ export function validateTrackerEntry(input, kind) {
     e.targetUrl = str(e.targetUrl);
     e.anchorText = str(e.anchorText);
     if (e.targetUrl && !isValidHttpUrl(e.targetUrl)) errors.push('Target URL must be a valid http(s) URL.');
-    if (e.da === '' || e.da == null) e.da = null;
-    else {
-      const da = Number(e.da);
-      if (!Number.isFinite(da) || da < 0 || da > 100) { errors.push('DA must be a number between 0 and 100.'); e.da = null; }
-      else e.da = Math.round(da);
-    }
+    delete e.da;
   }
   return { errors, entry: e };
 }
@@ -67,7 +62,7 @@ export function validateTrackerEntry(input, kind) {
 export function newCitationEntry(site, id) {
   return {
     id, siteId: site.id || '', siteName: site.name || '', domain: site.domain || '',
-    type: site.type || '', da: site.da ?? null, value: site.value || '',
+    type: site.type || '', value: site.value || '',
     submissionUrl: site.submissionUrl || '', reachability: site.reachability || 'unverified',
     status: 'Not Started', submissionDate: '', liveUrl: '',
     napConsistency: 'Not checked', notes: '',
@@ -78,7 +73,7 @@ export function newCitationEntry(site, id) {
 export function newOffpageEntry(seed, category, id) {
   return {
     id, siteId: seed.id || '', siteName: seed.name || '', domain: seed.domain || '',
-    category, targetUrl: seed.url || '', da: seed.da ?? null, anchorText: '',
+    category, targetUrl: seed.url || '', anchorText: '',
     reachability: seed.reachability || 'unverified',
     status: 'Not Started', submissionDate: '', liveUrl: '', notes: '',
     addedAt: new Date().toISOString(),

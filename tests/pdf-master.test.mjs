@@ -1,5 +1,5 @@
-// Phase 5+6: Master-format PDF generation (cover, top-9, 32-element
-// scorecard, detailed sections, manual/GBP sections, 90-day roadmap,
+// Master-format PDF generation (cover, top-9, measured-elements
+// scorecard, detailed sections, GBP section, 90-day roadmap,
 // conclusion), old-audit PDF (derived scorecard labelled approximate),
 // and CSV export intact (17 columns).
 // Run: node tests/pdf-master.test.mjs
@@ -123,26 +123,27 @@ await check('master PDF generates with cover, top-9, scorecard, roadmap, conclus
     'LocalBusiness schema missing']) {
     assert.ok(t.includes(s), `exec summary missing: ${s}`);
   }
-  // Master scorecard: all 32 elements, RAG, statuses, group averages, gaps
-  assert.ok(t.includes('Master Scorecard — 32 Elements'));
-  assert.equal(SCORECARD_ELEMENTS.length, 32);
+  // Master scorecard: 22 measured elements, RAG, statuses, group averages
+  assert.ok(t.includes('Master Scorecard — 22 Measured Elements'));
+  assert.equal(SCORECARD_ELEMENTS.length, 22);
+  assert.ok(t.includes('Elements requiring paid data are not included'));
+  for (const gone of ['AI Overview Visibility', 'Inbound Followed Links', 'Domain Authority & Trust',
+    'Social Media Signals', 'Competitive Link Gap', 'Keyword Cannibalization',
+    'SERP Feature Opportunities', 'Core Web Vitals (LCP', 'Unavailable', 'Ahrefs', 'Manual Data &']) {
+    assert.ok(!t.includes(gone), `removed paid-data content must not appear: ${gone}`);
+  }
   for (const e of SCORECARD_ELEMENTS) {
     assert.ok(t.includes(e.id), `scorecard element id missing: ${e.id}`);
     assert.ok(t.includes(e.title), `scorecard element title missing: ${e.id} ${e.title}`);
   }
   for (const s of ['Group average', 'template weight', 'Red', 'Amber', 'Green',
-    'Measured', 'Manual', 'Unavailable', 'Not Tested',
-    'Template numbering gaps', '1.10', '3.4', '4.4', 'Section 05']) {
+    'Measured', 'Not Tested',
+    'Template numbering gaps', '1.10', '3.4']) {
     assert.ok(t.includes(s), `scorecard missing: ${s}`);
   }
   // Detailed sections
   for (const s of ['Detailed Analysis', 'Analysis:', 'Recommendations:', 'Guidelines:', 'Evidence:', 'Calculation:']) {
     assert.ok(t.includes(s), `detailed section missing: ${s}`);
-  }
-  // Manual data labelled with source/date; unavailable labelled
-  for (const s of ['Manual Data & Unavailable Data', 'Ahrefs', '2026-12-20',
-    'Manual score 6.5/10', 'Unavailable (no manual data entered']) {
-    assert.ok(t.includes(s), `manual section missing: ${s}`);
   }
   // GBP manual checklist
   for (const s of ['Google Business Profile — Manual Checklist (24 GMB Factors)',
@@ -178,11 +179,12 @@ await check('old audit (no breakdown/scorecard/manual) PDF generates, scorecard 
   assert.ok(out.pages >= 5);
   const t = pdfText(out.arrayBuffer).replace(/\s+/g, ' ');
   assert.ok(t.includes('derived approximately from its stored issues'), 'approximate label missing');
-  assert.ok(t.includes('Master Scorecard — 32 Elements'));
+  assert.ok(t.includes('Master Scorecard — 22 Measured Elements'));
   assert.ok(t.includes('Prepared For') && t.includes('Old Client'));
   assert.ok(t.includes('Industry') && t.includes('Not provided'), 'missing cover fields labelled Not provided');
   assert.ok(t.includes('90-Day Implementation Roadmap'));
-  assert.ok(t.includes('Unavailable — no GBP checklist data'), 'GBP unavailable label missing');
+  assert.ok(t.includes('not included — no GBP checklist data'), 'GBP not-included label missing');
+  assert.ok(!t.includes('Unavailable'), 'no Unavailable wording in PDF');
   console.log(`  old-audit PDF: ${out.pages} pages`);
 });
 
@@ -190,7 +192,7 @@ await check('empty/minimal audit PDF still generates (no crash)', async () => {
   const out = await generateReportPdf({ audit: {}, download: false });
   assert.ok(out.pages >= 3);
   const t = pdfText(out.arrayBuffer).replace(/\s+/g, ' ');
-  assert.ok(t.includes('Master Scorecard — 32 Elements'));
+  assert.ok(t.includes('Master Scorecard — 22 Measured Elements'));
 });
 
 check('CSV export intact: 17 columns, header + issue rows', () => {

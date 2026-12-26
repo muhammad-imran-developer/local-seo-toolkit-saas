@@ -9,7 +9,7 @@ import { crawlCoverage, unverifiedLinksOf, verifiedBrokenLinks, downloadIssuesCs
 import { buildScoreExplanation } from '@/lib/score-explanation.mjs';
 import { TrendingUp, ChevronDown } from 'lucide-react';
 import { scorecardForAudit } from '@/lib/scorecard.mjs';
-import { MasterScorecard, ExecSummary, ManualDataPanel } from '@/components/audit-scorecard';
+import { MasterScorecard, ExecSummary } from '@/components/audit-scorecard';
 
 function fmtDate(iso) {
   if (!iso) return '—';
@@ -165,7 +165,6 @@ export default function AuditPage() {
   const [compareA, setCompareA] = useState('');
   const [compareB, setCompareB] = useState('');
   const [historySearch, setHistorySearch] = useState('');
-  const [scorecardPreview, setScorecardPreview] = useState(null); // {auditId, scorecard} live manual-data preview
 
   function refresh(uid) {
     const audits = list('audits', uid).filter((a) => !a.type || a.type === 'website');
@@ -232,7 +231,7 @@ export default function AuditPage() {
         brokenLinks: (r.brokenLinks || []).slice(0, 100),
         crawlMeta: r.crawlMeta || null, scoreBreakdown: r.scoreBreakdown || null,
         scorecard: r.scorecard || null, auditInputs: r.auditInputs || { targetKeyword: targetKeyword.trim(), brandName: brandName.trim() },
-        signals: r.signals || null, manualData: r.manualData || null,
+        signals: r.signals || null,
         robots: r.robots, sitemap: r.sitemap,
         clientId: clientId || '', projectId: projectId || '', issueStatus: {},
       });
@@ -296,7 +295,7 @@ export default function AuditPage() {
   const coverage = current ? crawlCoverage(current) : null;
   const pages = current?.pages || [];
   const scorecard = current
-    ? (scorecardPreview?.auditId === current.id ? scorecardPreview.scorecard : scorecardForAudit(current))
+    ? scorecardForAudit(current)
     : null;
 
   return (
@@ -458,9 +457,6 @@ export default function AuditPage() {
               </div>
 
               {scorecard && <MasterScorecard audit={current} scorecard={scorecard} />}
-              <ManualDataPanel key={current.id} audit={current}
-                onPreview={(sc) => setScorecardPreview({ auditId: current.id, scorecard: sc })}
-                onSaved={(saved) => { setCurrent(saved); refresh(user.id); }} />
 
               {/* Issue tracking */}
               {trackable.length > 0 && (

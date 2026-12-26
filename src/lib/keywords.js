@@ -2,8 +2,7 @@
 //
 // IMPORTANT (honesty): this module generates keyword *ideas* from patterns
 // only. It has no keyword database behind it, so it never invents search
-// volume, keyword difficulty or CPC. Those metrics are reported as
-// "Unavailable" in the CSV export until a real data source is connected.
+// volume, keyword difficulty or CPC, so those metrics are not shown at all.
 
 const clean = (v) => String(v ?? '').trim().replace(/\s+/g, ' ');
 const lower = (v) => clean(v).toLowerCase();
@@ -407,11 +406,11 @@ function csvCell(value) {
 }
 
 /**
- * CSV export. Search volume / difficulty / CPC are always "Unavailable":
- * this tool has no keyword-metrics data source and must not invent numbers.
+ * CSV export of keyword ideas. No volume/difficulty/CPC columns: this tool
+ * has no keyword-metrics data source and must not invent numbers.
  */
 export function keywordsToCsv(result) {
-  const header = 'Keyword,Group,Intent,Suggested Page,Search Volume,Keyword Difficulty,CPC';
+  const header = 'Keyword,Group,Intent,Suggested Page';
   const rows = [header];
   const groups = Array.isArray(result?.groups) ? result.groups : [];
   for (const group of groups) {
@@ -421,9 +420,6 @@ export function keywordsToCsv(result) {
         csvCell(group.name),
         csvCell(item.intent),
         csvCell(item.suggestedPage || PAGE_LABEL[item.pageType] || ''),
-        'Unavailable',
-        'Unavailable',
-        'Unavailable',
       ].join(','));
     }
   }

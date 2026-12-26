@@ -159,8 +159,8 @@ export default function ReportsPage() {
                   onChange={e => set('location', e.target.value)} /></div>
             </div>
             <p style={{ fontSize: 13, color: 'var(--muted)', marginTop: 10 }}>
-              Master PDF: cover page, executive-summary top-9, 32-element scorecard, per-element
-              analysis/recommendations/guidelines, manual-data sections, 90-day roadmap and conclusion.
+              Master PDF: cover page, executive-summary top-9, measured-elements scorecard, per-element
+              analysis/recommendations/guidelines, 90-day roadmap and conclusion.
             </p>
             <div style={{ display: 'flex', gap: 10, flexWrap: 'wrap', marginTop: 18 }}>
               <button className="btn" onClick={generate} disabled={busy || !audit}>

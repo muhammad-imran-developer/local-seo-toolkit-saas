@@ -275,7 +275,7 @@ export default function LocalAuditPage() {
                   <span className="badge b-crit">Verified · Fail</span>
                   <span className="badge b-warn">Warning</span>
                   <span className="badge b-info">Manual check — verify yourself</span>
-                  <span className="badge b-gray">Not tested — no data source</span>
+                  <span className="badge b-gray">Not tested in this audit</span>
                 </div>
                 {checks.length === 0 ? (
                   <Empty title="No check details returned" hint="The audit returned a score without individual checks. See issues below." />

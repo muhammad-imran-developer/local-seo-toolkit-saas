@@ -14,8 +14,6 @@ export const ELEMENT_GUIDELINES = {
   '1.8': 'Every important page linked internally with descriptive anchor text (never "click here"); no orphan pages.',
   '1.9': 'Descriptive filenames and alt text, WebP/AVIF, compressed under ~150KB, width/height set, lazy-load below the fold.',
   '1.10': 'Use rel="nofollow"/"sponsored" for paid or untrusted outbound links; followed links should be editorial and relevant.',
-  '1.11': 'One page should target each keyword. Merge or differentiate competing pages and consolidate internal links to the chosen page.',
-  '1.12': 'Win featured snippets, People Also Ask, Local Pack and AI Overview presence with direct answers, FAQ and local signals.',
   '2.1': 'Mobile-first: responsive viewport, readable text, tap targets and the same content on mobile as desktop.',
   '2.2': 'Flat architecture: important pages within ~3 clicks of the homepage, logical folders, no orphan pages.',
   '2.3': 'robots.txt must not block important pages; noindex only where deliberate (admin, thank-you, duplicates).',
@@ -23,19 +21,11 @@ export const ELEMENT_GUIDELINES = {
   '2.5': 'Permanent moves use 301; temporary use 302. No redirect chains or loops; HTTP always redirects to HTTPS.',
   '2.6': 'Self-referencing canonical on every indexable page; duplicate content consolidated to one canonical URL.',
   '2.7': 'Zero broken internal links; fix or remove broken external links; important pages return 200.',
-  '2.8': 'Targets: LCP ≤ 2.5s, INP ≤ 200ms, CLS ≤ 0.1 (field data). Compress images, limit JS, fast hosting/CDN.',
   '2.9': 'Valid HTML/JSON-LD, HTTPS everywhere with a valid certificate, no mixed content.',
   '2.10': 'GA4 (and GTM if used) installed once on every page, conversions tracked, no duplicate tags.',
-  '3.1': 'Be citable by AI search: clear entity info, direct answers, structured data, reviews and mentions on trusted sites.',
   '3.2': 'Answer questions directly in the first lines, use question headings and FAQ sections AI engines can extract.',
   '3.3': 'Show who is behind the business: author bios, credentials, About/Contact/Privacy/Terms pages, fresh dates.',
   '3.5': 'Complete, accurate Google Business Profile: categories, hours, photos, reviews replied to, posts, consistent NAP.',
-  '3.6': 'Cover the topics/keywords competitors rank for with better, locally relevant pages; prioritise by search demand.',
-  '4.1': 'Earn followed links from relevant, trusted sites; remove/disavow toxic links; replace lost links.',
-  '4.2': 'More unique referring domains beats many links from one domain; local and niche domains matter most.',
-  '4.3': 'Authority grows from quality links, citations and brand mentions over time — no shortcuts or bought link schemes.',
-  '4.5': 'Active, consistent profiles on the platforms your customers use, linked from the website, with real engagement.',
-  '4.6': 'Find domains linking to competitors but not you (local news, directories, partners) and earn those links.',
 };
 
 const issueRank = (i) => (i.priority === 'critical' ? 0 : i.priority === 'warning' ? 1 : 2);
@@ -73,8 +63,8 @@ const toAction = (i, why) => ({
 
 /**
  * Executive summary top-9: Fix First (critical / biggest point losses),
- * Fix Next (warnings / weakest scored elements), Build Out (unavailable or
- * manual-data opportunities + remaining improvements). Max 3 per bucket,
+ * Fix Next (warnings / weakest scored elements), Build Out (not-tested
+ * elements + remaining improvements). Max 3 per bucket,
  * no duplicates across buckets.
  */
 export function buildExecSummary(audit, scorecard) {
@@ -122,11 +112,9 @@ export function buildExecSummary(audit, scorecard) {
     for (const e of gaps) {
       if (buildOut.length >= 3) break;
       buildOut.push({
-        title: `Measure ${e.id} ${e.title} (${e.status === 'manual' ? 'manual data, no score yet' : e.status === 'not-tested' ? 'Not Tested' : 'Unavailable'})`,
+        title: `Measure ${e.id} ${e.title} (Not Tested)`,
         priority: 'build',
-        detail: e.manualKey
-          ? 'Add manual data with source + date in the panel below to score this element honestly.'
-          : (ELEMENT_GUIDELINES[e.id] || ''),
+        detail: ELEMENT_GUIDELINES[e.id] || '',
         count: 1, checkId: null, why: 'Unscored element — closing the data gap comes before optimising it.',
       });
     }
@@ -160,7 +148,7 @@ export function buildRoadmapPreview(audit, scorecard) {
     .map((e) => ({
       title: `Measure & improve ${e.id} ${e.title}`,
       priority: 'build',
-      detail: e.manualKey ? 'Enter manual data (source + date) and act on the gap.' : (ELEMENT_GUIDELINES[e.id] || ''),
+      detail: ELEMENT_GUIDELINES[e.id] || '',
       count: 1, checkId: null, why: '',
     }));
 
@@ -170,6 +158,6 @@ export function buildRoadmapPreview(audit, scorecard) {
     phase('Days 31–60', 'Warnings, authority & local', [...authorityWarnings, ...otherWarnings.slice(0, Math.max(0, 8 - authorityWarnings.length))],
       'Warnings plus authority/local signals (schema, NAP, E-E-A-T, citations) once the foundation is clean.'),
     phase('Days 61–90', 'Build out & measure', [...otherWarnings.slice(Math.max(0, 8 - authorityWarnings.length)), ...unscored],
-      'Remaining improvements and the currently Unavailable/Not Tested elements — measure them, then optimise.'),
+      'Remaining improvements and any Not Tested elements — re-run with the needed input, then optimise.'),
   ];
 }

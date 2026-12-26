@@ -59,7 +59,6 @@ export async function POST(req) {
   for (const category of ['performance', 'seo', 'accessibility', 'best-practices']) {
     params.append('category', category);
   }
-  if (process.env.PAGESPEED_API_KEY) params.set('key', process.env.PAGESPEED_API_KEY);
   const apiUrl = `https://www.googleapis.com/pagespeedonline/v5/runPagespeed?${params.toString()}`;
 
   const controller = new AbortController();
@@ -91,7 +90,7 @@ export async function POST(req) {
   if (!response.ok || !data || !data.lighthouseResult) {
     const apiMessage = data && data.error && data.error.message ? data.error.message : '';
     const hint = response.status === 429
-      ? 'PageSpeed API quota reached — try again later or add a PAGESPEED_API_KEY.'
+      ? 'PageSpeed is busy right now — please try again in a few minutes.'
       : 'PageSpeed Insights could not analyse that URL. Check the page is publicly reachable.';
     return Response.json(
       { ok: false, error: apiMessage ? `${hint} (${apiMessage})` : hint },

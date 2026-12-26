@@ -96,7 +96,7 @@ export default function ContentToolsPage() {
 
   const run = () => {
     const fn = content[active[2]];
-    if (typeof fn !== 'function') return toast(`${active[1]} is not available yet.`, 'error');
+    if (typeof fn !== 'function') return toast(`${active[1]} could not run. Please try again.`, 'error');
     const arg = { ...form, businessName: form.business, content: form.text,
       keyword: form.keyword || form.service, category: form.service,
       businessType: form.service, services: form.service ? [form.service] : [] };

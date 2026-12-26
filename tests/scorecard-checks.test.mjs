@@ -1,4 +1,4 @@
-// Phase 1 Master checks + 32-element scorecard tests.
+// Master checks + measured-elements scorecard tests (free data only).
 // Run: node tests/scorecard-checks.test.mjs
 import assert from 'node:assert';
 import { analyzePage } from '../src/lib/seo/crawler.js';
@@ -152,17 +152,18 @@ check('overall formula unchanged 30/30/20/20', () => {
 });
 
 // ---- scorecard structure
-check('scorecard: 32 elements, groups 12/10/5/5, gaps labelled', () => {
+check('scorecard: 22 measured elements, groups 10/9/3, paid-data elements absent', () => {
   const sc = r1.scorecard;
-  assert.equal(sc.totalElements, 32);
-  assert.equal(SCORECARD_ELEMENTS.length, 32);
-  assert.deepEqual(sc.groups.map((g) => g.elementCount), [12, 10, 5, 5]);
+  assert.equal(sc.totalElements, 22);
+  assert.equal(SCORECARD_ELEMENTS.length, 22);
+  assert.deepEqual(sc.groups.map((g) => g.elementCount), [10, 9, 3]);
   const ids = sc.elements.map((e) => e.id);
-  assert.ok(ids.includes('1.10') && ids.includes('3.5') && ids.includes('4.5'));
-  assert.ok(!ids.includes('3.4') && !ids.includes('4.4') && !ids.includes('05'));
-  assert.ok(sc.gaps.some((g) => g.id === '3.4'));
-  assert.ok(sc.gaps.some((g) => g.id === '05'));
-  assert.ok(sc.gaps.some((g) => g.id === '06'));
+  assert.ok(ids.includes('1.10') && ids.includes('3.5'));
+  for (const gone of ['1.11','1.12','2.8','3.1','3.6','4.1','4.2','4.3','4.4','4.5','4.6','3.4','05']) {
+    assert.ok(!ids.includes(gone), `${gone} must not be in scorecard`);
+  }
+  assert.ok(sc.elements.every((e) => e.status === 'measured' || e.status === 'not-tested'));
+  assert.match(sc.note, /Elements requiring paid data are not included/);
   assert.match(sc.elements.find((e) => e.id === '1.10').note, /Template gap/);
 });
 check('scorecard: measured element math + RAG', () => {
@@ -184,39 +185,11 @@ check('scorecard: measured element math + RAG', () => {
   assert.equal(ragFor(8), 'green');
   assert.equal(ragFor(null), null);
 });
-check('scorecard: unavailable manual elements have null score, never fake', () => {
-  const sc = r1.scorecard;
-  for (const id of ['1.11', '1.12', '2.8', '3.1', '3.6', '4.1', '4.2', '4.3', '4.5', '4.6']) {
-    const el = sc.elements.find((e) => e.id === id);
-    assert.equal(el.score, null, `${id} should be null`);
-    assert.equal(el.status, 'unavailable', `${id} status`);
-    assert.equal(el.rag, null);
-  }
-  // group % excludes unscored (linking group entirely unscored -> null)
-  assert.equal(sc.groups.find((g) => g.id === 'linking').scorePercent, null);
-  assert.ok(sc.scoredElements >= 20);
-});
-check('scorecard: manual data scores only with explicit score, labelled manual', () => {
-  const sc = buildScorecard({
-    issues: [], scoreBreakdown: null,
-    manualData: {
-      authority: { score: 6.5, source: 'Ahrefs DR 32', date: '2026-12-26' },
-      inboundLinks: { totalBacklinks: 120, source: 'Ahrefs' },
-      social: 3,
-    },
-  });
-  const auth = sc.elements.find((e) => e.id === '4.3');
-  assert.equal(auth.score, 6.5);
-  assert.equal(auth.status, 'manual');
-  assert.equal(auth.rag, 'amber');
-  assert.match(auth.calculation, /Ahrefs DR 32/);
-  const inbound = sc.elements.find((e) => e.id === '4.1');
-  assert.equal(inbound.score, null); // metrics without score -> no invented score
-  assert.equal(inbound.status, 'manual');
-  assert.match(inbound.findings.join(' '), /totalBacklinks: 120/);
-  const social = sc.elements.find((e) => e.id === '4.5');
-  assert.equal(social.score, 3);
-  assert.equal(social.rag, 'red');
+check('scorecard: no unavailable/manual status anywhere; old manualData ignored', () => {
+  const sc = buildScorecard({ issues: [], manualData: { authority: { score: 9, source: 'x', date: '2026-01-01' } } });
+  assert.equal(sc.totalElements, 22);
+  assert.ok(sc.elements.every((e) => e.status === 'not-tested' && e.score === null));
+  assert.ok(!JSON.stringify(sc).includes('Unavailable'));
 });
 check('scorecard: old audit derives from stored issues; missing data handled', () => {
   const old = {
@@ -232,10 +205,11 @@ check('scorecard: old audit derives from stored issues; missing data handled', (
   assert.ok(title.score !== null && title.status === 'measured');
   assert.match(title.calculation, /older audit/);
   const empty = scorecardForAudit({});
-  assert.equal(empty.totalElements, 32);
+  assert.equal(empty.totalElements, 22);
   assert.equal(empty.scoredElements, 0);
-  const stored = scorecardForAudit({ scorecard: r1.scorecard, issues: [] });
-  assert.equal(stored, r1.scorecard);
+  const storedOnly = scorecardForAudit({ scorecard: { ...r1.scorecard, elements: [...r1.scorecard.elements, { id: '3.1', group: 'ai', title: 'AI Overview Visibility (GEO)', score: 5, status: 'manual' }] } });
+  assert.equal(storedOnly.totalElements, 22);
+  assert.ok(!storedOnly.elements.some((e) => e.id === '3.1'));
 });
 check('scorecard: not-tested element status when checks did not run', () => {
   const sc = r2.scorecard;
