@@ -6,6 +6,8 @@ import { useAuth, toast, ScoreRing, Empty, Loading, IssueList, ConfirmDialog } f
 import { list, add, update, remove, logActivity, getSettings, usageToday } from '@/lib/store';
 import { compareAudits } from '@/lib/audit-compare.mjs';
 import { crawlCoverage, unverifiedLinksOf, verifiedBrokenLinks, downloadIssuesCsv } from '@/lib/reporting-exports.mjs';
+import { buildScoreExplanation } from '@/lib/score-explanation.mjs';
+import { TrendingUp, ChevronDown } from 'lucide-react';
 
 function fmtDate(iso) {
   if (!iso) return '—';
@@ -55,6 +57,92 @@ function statusOk(v) {
   return null;
 }
 const ISSUE_STATUSES = ['Pending', 'In Progress', 'Fixed'];
+
+// "Score kam q hai, kia add karna hoga pora karne ke liye" — per-category
+// points breakdown with exact fix actions, biggest loss first.
+function ScoreExplanation({ audit }) {
+  const exp = buildScoreExplanation(audit);
+  const statusBadge = (s) => s === 'passed' ? 'b-pass' : s === 'critical' ? 'b-crit' : s === 'not-tested' ? 'b-gray' : 'b-warn';
+  return (
+    <div style={{ marginTop: 22 }}>
+      <h3 style={{ fontWeight: 700, fontSize: 16, color: 'var(--ink)', display: 'flex', gap: 8, alignItems: 'center' }}>
+        <TrendingUp size={18} color="#2563eb" /> Why is this score {exp.overall.score ?? '—'}? How to reach 100
+      </h3>
+      <p style={{ fontSize: 13.5, color: 'var(--muted)', margin: '6px 0 4px', lineHeight: 1.65 }}>{exp.overall.summary}</p>
+      <p style={{ fontSize: 12.5, color: 'var(--faint)', marginBottom: 14 }}>
+        {exp.overall.formula}. Projected scores below are estimates from check weights if those fixes are
+        fully done — not a ranking guarantee. Not-tested checks are not counted in any score.
+      </p>
+      <div style={{ display: 'flex', flexDirection: 'column', gap: 10 }}>
+        {exp.categories.map((cat) => (
+          <details key={cat.key} open={cat.key === 'local'} style={{ border: '1px solid var(--border-soft)', borderRadius: 12, padding: '12px 16px' }}>
+            <summary style={{ cursor: 'pointer', fontWeight: 700, fontSize: 14.5, color: 'var(--ink)', display: 'flex', gap: 8, alignItems: 'center', flexWrap: 'wrap' }}>
+              <ChevronDown size={16} color="#2563eb" />
+              {cat.label} {cat.score ?? '—'}/100
+              {cat.missing > 0
+                ? <span className="badge b-warn">{cat.missing} points missing</span>
+                : cat.score != null ? <span className="badge b-pass">Full marks</span> : null}
+              {cat.possible != null && (
+                <span style={{ fontWeight: 500, fontSize: 12.5, color: 'var(--muted)' }}>
+                  {cat.earned}/{cat.possible} check points earned
+                </span>
+              )}
+              {cat.projectedAfterTopFixes != null && cat.projectedAfterTopFixes > cat.score && (
+                <span className="badge b-info">Top {cat.topFixes.length} fixes → ~{cat.projectedAfterTopFixes}/100 (estimate)</span>
+              )}
+            </summary>
+            <p style={{ fontSize: 13.5, color: 'var(--ink2)', margin: '10px 0', lineHeight: 1.65 }}>{cat.summary}</p>
+            {cat.legacyNote && (
+              <p style={{ fontSize: 13, color: '#92400e', background: '#fffbeb', border: '1px solid #fde68a', borderRadius: 10, padding: '10px 12px', lineHeight: 1.6 }}>
+                {cat.legacyNote}
+              </p>
+            )}
+            {cat.checks.length > 0 && (
+              <div style={{ overflowX: 'auto' }}>
+                <table>
+                  <thead><tr><th>Check</th><th>Status</th><th>Points</th><th>Score effect</th><th>What to add / fix</th></tr></thead>
+                  <tbody>
+                    {cat.checks.map((c, i) => (
+                      <tr key={i}>
+                        <td style={{ fontWeight: 600, minWidth: 200 }}>{c.name}</td>
+                        <td style={{ whiteSpace: 'nowrap' }}><span className={'badge ' + statusBadge(c.status)}>{c.status.toUpperCase()}</span></td>
+                        <td style={{ whiteSpace: 'nowrap' }}>{c.earned}/{c.possible}</td>
+                        <td style={{ whiteSpace: 'nowrap' }}>
+                          {c.pointsLost > 0
+                            ? <span className="badge b-crit">−{c.scorePointsLost} pts</span>
+                            : <span className="badge b-pass">0 lost</span>}
+                        </td>
+                        <td style={{ minWidth: 260, color: c.pointsLost > 0 ? '#166534' : 'var(--muted)', fontSize: 13.5 }}>
+                          {c.pointsLost > 0 ? (c.fix || 'Fix this check to recover the points.') : 'Already earning full points — keep it this way.'}
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+            {cat.legacyIssues.length > 0 && (
+              <div style={{ display: 'flex', flexDirection: 'column', gap: 8, marginTop: 8 }}>
+                {cat.legacyIssues.map((i, idx) => (
+                  <div key={idx} style={{ fontSize: 13.5, lineHeight: 1.6 }}>
+                    <span className={'badge ' + statusBadge(i.status)} style={{ marginRight: 8 }}>{i.status.toUpperCase()}</span>
+                    <strong>{i.name}</strong>
+                    {i.fix && <div style={{ color: '#166534', marginLeft: 4 }}>Fix: {i.fix}</div>}
+                  </div>
+                ))}
+              </div>
+            )}
+            {cat.notTested.length > 0 && (
+              <p style={{ fontSize: 12.5, color: 'var(--muted)', marginTop: 10 }}>
+                Not counted (not tested): {cat.notTested.map((n) => n.name).join('; ')}
+              </p>
+            )}
+          </details>
+        ))}
+      </div>
+    </div>
+  );
+}
 function issueKey(i) { return (i.name || '') + '|' + (i.url || ''); }
 
 export default function AuditPage() {
@@ -325,6 +413,7 @@ export default function AuditPage() {
                     )}
                   </details>
                 )}
+                <ScoreExplanation audit={current} />
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: 14, marginTop: 22 }}>
                   {[['robots.txt', current.robots], ['XML sitemap', current.sitemap]].map(([label, v]) => {
                     const ok = statusOk(v);

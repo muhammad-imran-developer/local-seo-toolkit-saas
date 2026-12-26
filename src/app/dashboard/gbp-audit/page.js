@@ -5,6 +5,7 @@ import Shell from '@/components/Shell';
 import { useAuth, toast, ScoreRing, Empty, Loading, ConfirmDialog } from '@/components/ui';
 import { list, add, remove, logActivity, getSettings, usageToday } from '@/lib/store';
 import { gbpChecklistScore } from '@/lib/content';
+import { MapPin, Search, ExternalLink } from 'lucide-react';
 
 function fmtDate(iso) {
   if (!iso) return '—';
@@ -40,11 +41,69 @@ export default function GbpAuditPage() {
   const [history, setHistory] = useState([]);
   const [current, setCurrent] = useState(null);
   const [running, setRunning] = useState(false);
+  // GBP Presence Check (website link se evidence)
+  const [presenceForm, setPresenceForm] = useState({ url: '', businessName: '', city: '' });
+  const [presence, setPresence] = useState(null);
+  const [presenceRunning, setPresenceRunning] = useState(false);
+  const [presenceHistory, setPresenceHistory] = useState([]);
 
   function refresh(uid) {
-    const audits = list('audits', uid).filter((a) => a.type === 'gbp');
+    const all = list('audits', uid).filter((a) => a.type === 'gbp');
+    const audits = all.filter((a) => a.subtype !== 'presence');
     setHistory(audits);
+    setPresenceHistory(all.filter((a) => a.subtype === 'presence'));
     return audits;
+  }
+
+  async function runPresence(e) {
+    e.preventDefault();
+    const target = presenceForm.url.trim();
+    if (!target) { toast('Website link enter karein.', 'error'); return; }
+    setPresenceRunning(true);
+    try {
+      const res = await fetch('/api/gbp-presence', {
+        method: 'POST', headers: { 'Content-Type': 'application/json' },
+        body: JSON.stringify({
+          url: target,
+          businessName: presenceForm.businessName.trim(),
+          city: presenceForm.city.trim(),
+        }),
+      });
+      const data = await res.json().catch(() => null);
+      if (!res.ok || !data?.ok) throw new Error(data?.error || 'GBP presence check failed.');
+      const result = data.result;
+      setPresence(result);
+      // Detected values fill empty inputs (editable) for manual verify.
+      setPresenceForm((f) => ({
+        ...f,
+        businessName: f.businessName || result.detected?.businessName || '',
+        city: f.city || result.detected?.city || '',
+      }));
+      const saved = add('audits', {
+        userId: user.id, type: 'gbp', subtype: 'presence', url: result.websiteUrl || target,
+        businessName: presenceForm.businessName.trim() || result.detected?.businessName || '',
+        score: null, scores: {}, issues: [], summary: {}, presence: result,
+      });
+      logActivity(user.id, 'Ran GBP presence check for ' + target + ' (' + result.verdict.level + ' evidence)');
+      refresh(user.id);
+      toast('GBP presence check complete — ' + result.verdict.title);
+      void saved;
+    } catch (err) {
+      toast(err.message || 'GBP presence check failed.', 'error');
+    } finally { setPresenceRunning(false); }
+  }
+
+  function deletePresence(a) {
+    setConfirmState({
+      title: 'Delete this check?',
+      message: 'Delete this GBP presence check for ' + (a.url || 'this site') + '? This cannot be undone.',
+      confirmLabel: 'Delete check',
+      onConfirm: () => {
+        remove('audits', a.id);
+        refresh(user.id);
+        toast('Presence check deleted.');
+      },
+    });
   }
 
   useEffect(() => {
@@ -154,6 +213,148 @@ export default function GbpAuditPage() {
 
       {enabled && (
         <>
+          {/* GBP Presence Check — website link se evidence */}
+          <form onSubmit={runPresence} className="card fade" style={{ padding: 24, marginBottom: 20 }}>
+            <h2 style={{ fontWeight: 700, fontSize: 18, color: 'var(--ink)', display: 'flex', gap: 8, alignItems: 'center' }}>
+              <MapPin size={20} color="#2563eb" /> GBP Presence Check — website link se
+            </h2>
+            <p style={{ color: 'var(--muted)', fontSize: 13.5, margin: '5px 0 14px', lineHeight: 1.65 }}>
+              Site ka link dein — hum website par Google Business Profile ke evidence check karte hain:
+              Google Maps / review links, Place ID, g.page link aur LocalBusiness schema.
+            </p>
+            <div style={{ background: '#fffbeb', border: '1px solid #fde68a', color: '#92400e', borderRadius: 12, padding: '12px 16px', fontSize: 13, lineHeight: 1.65, marginBottom: 16 }}>
+              <strong>Honest limit:</strong> Google Places API ke baghair koi tool website se 100% confirm nahi kar sakta
+              ke GBP bani hui hai ya nahi. Yeh check website ke evidence par verdict deta hai —
+              &quot;no evidence found&quot; ka matlab hai website profile se link nahi karti, profile phir bhi ho sakti hai.
+              Final confirm neechay manual verify links se Google par karein.
+            </div>
+            <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(220px,1fr))', gap: 14 }}>
+              <div style={{ gridColumn: 'span 2' }}>
+                <label className="lbl" htmlFor="presenceUrl">Website link *</label>
+                <input id="presenceUrl" className="inp" placeholder="https://example.com"
+                  value={presenceForm.url} disabled={presenceRunning} required
+                  onChange={(e) => setPresenceForm((f) => ({ ...f, url: e.target.value }))} />
+              </div>
+              <div>
+                <label className="lbl" htmlFor="presenceName">Business name (optional)</label>
+                <input id="presenceName" className="inp" placeholder="Auto-detect from website"
+                  value={presenceForm.businessName} disabled={presenceRunning}
+                  onChange={(e) => setPresenceForm((f) => ({ ...f, businessName: e.target.value }))} />
+              </div>
+              <div>
+                <label className="lbl" htmlFor="presenceCity">City (optional)</label>
+                <input id="presenceCity" className="inp" placeholder="Auto-detect from schema"
+                  value={presenceForm.city} disabled={presenceRunning}
+                  onChange={(e) => setPresenceForm((f) => ({ ...f, city: e.target.value }))} />
+              </div>
+            </div>
+            <button type="submit" className="btn" disabled={presenceRunning} style={{ marginTop: 16, padding: '12px 28px', fontSize: 15 }}>
+              {presenceRunning
+                ? <><span className="spin" /> Checking website for GBP evidence…</>
+                : <><Search size={16} /> Check GBP evidence</>}
+            </button>
+            {presenceRunning && <Loading variant="progress" text="Homepage aur contact/about page check ho raha hai…" />}
+
+            {presence && (
+              <div style={{ marginTop: 20 }}>
+                <div style={{
+                  borderRadius: 12, padding: '14px 18px', lineHeight: 1.65, fontSize: 14,
+                  background: presence.verdict.level === 'strong' ? '#f0fdf4' : presence.verdict.level === 'some' ? '#fffbeb' : '#fef2f2',
+                  border: '1px solid ' + (presence.verdict.level === 'strong' ? '#bbf7d0' : presence.verdict.level === 'some' ? '#fde68a' : '#fecaca'),
+                  color: presence.verdict.level === 'strong' ? '#166534' : presence.verdict.level === 'some' ? '#92400e' : '#991b1b',
+                }}>
+                  <strong style={{ fontSize: 15.5 }}>{presence.verdict.title}</strong>
+                  <div style={{ marginTop: 6 }}>{presence.verdict.explanation}</div>
+                  <div style={{ marginTop: 8, fontSize: 13 }}>
+                    Pages checked: {(presence.pagesChecked || []).join(' · ')}
+                    {presence.detected?.businessName ? ` · Detected business: ${presence.detected.businessName}` : ''}
+                    {presence.detected?.city ? ` · City: ${presence.detected.city}` : ''}
+                    {presence.detected?.phone ? ` · Phone: ${presence.detected.phone}` : ''}
+                  </div>
+                </div>
+
+                <div style={{ overflowX: 'auto', marginTop: 16 }}>
+                  <table>
+                    <thead><tr><th>Evidence</th><th>Found?</th><th>Value / link found</th><th>Matlab</th></tr></thead>
+                    <tbody>
+                      {presence.evidence.map((e) => (
+                        <tr key={e.id}>
+                          <td style={{ fontWeight: 600, minWidth: 200 }}>{e.label}</td>
+                          <td style={{ whiteSpace: 'nowrap' }}>
+                            <span className={'badge ' + (e.found ? (e.strength === 'strong' ? 'b-pass' : 'b-warn') : 'b-gray')}>
+                              {e.found ? (e.strength === 'strong' ? 'Found — strong' : 'Found') : 'Not found'}
+                            </span>
+                          </td>
+                          <td style={{ wordBreak: 'break-all', maxWidth: 340, fontSize: 13 }}>
+                            {e.found && e.value
+                              ? (/^https?:\/\//.test(e.value)
+                                ? <a href={e.value} target="_blank" rel="noreferrer" style={{ color: '#2563eb' }}>{e.value}</a>
+                                : e.value)
+                              : '—'}
+                            {e.found && e.pageUrl && <div style={{ color: 'var(--muted)', fontSize: 12 }}>on {e.pageUrl}</div>}
+                          </td>
+                          <td style={{ minWidth: 240, fontSize: 13, color: 'var(--muted)' }}>{e.detail}</td>
+                        </tr>
+                      ))}
+                    </tbody>
+                  </table>
+                </div>
+
+                {(presenceForm.businessName || presence.detected?.businessName) && (
+                  <div style={{ display: 'flex', gap: 8, flexWrap: 'wrap', marginTop: 16, alignItems: 'center' }}>
+                    <strong style={{ fontSize: 13.5 }}>Manual verify on Google:</strong>
+                    <a className="btn-ghost" style={{ textDecoration: 'none', display: 'inline-flex', gap: 6, alignItems: 'center' }}
+                      target="_blank" rel="noreferrer"
+                      href={'https://www.google.com/maps/search/' + encodeURIComponent([presenceForm.businessName || presence.detected.businessName, presenceForm.city || presence.detected.city].filter(Boolean).join(' '))}>
+                      <ExternalLink size={14} /> Search on Google Maps
+                    </a>
+                    <a className="btn-ghost" style={{ textDecoration: 'none', display: 'inline-flex', gap: 6, alignItems: 'center' }}
+                      target="_blank" rel="noreferrer"
+                      href={'https://www.google.com/search?q=' + encodeURIComponent([presenceForm.businessName || presence.detected.businessName, presenceForm.city || presence.detected.city].filter(Boolean).join(' ') + ' google business profile')}>
+                      <ExternalLink size={14} /> Search on Google
+                    </a>
+                    <span style={{ fontSize: 12.5, color: 'var(--muted)' }}>
+                      Wahan business ki listing nazar aaye to GBP bani hui hai — yehi final confirm hai.
+                    </span>
+                  </div>
+                )}
+              </div>
+            )}
+
+            {presenceHistory.length > 0 && (
+              <div style={{ marginTop: 20, overflowX: 'auto' }}>
+                <h3 style={{ fontWeight: 700, fontSize: 15, color: 'var(--ink)', marginBottom: 8 }}>
+                  GBP presence check history ({presenceHistory.length})
+                </h3>
+                <table>
+                  <thead><tr><th>Date</th><th>Website</th><th>Business</th><th>Verdict</th><th></th></tr></thead>
+                  <tbody>
+                    {presenceHistory.map((a) => (
+                      <tr key={a.id}>
+                        <td style={{ whiteSpace: 'nowrap', color: 'var(--muted)' }}>{fmtDate(a.createdAt)}</td>
+                        <td style={{ wordBreak: 'break-all', maxWidth: 300 }}>{a.url || '—'}</td>
+                        <td>{a.businessName || '—'}</td>
+                        <td>
+                          <span className={'badge ' + (a.presence?.verdict?.level === 'strong' ? 'b-pass' : a.presence?.verdict?.level === 'some' ? 'b-warn' : 'b-gray')}>
+                            {a.presence?.verdict?.title || '—'}
+                          </span>
+                        </td>
+                        <td style={{ whiteSpace: 'nowrap' }}>
+                          <button type="button" className="btn-ghost" style={{ padding: '6px 14px', marginRight: 8 }}
+                            onClick={() => { setPresence(a.presence); setPresenceForm({ url: a.url || '', businessName: a.businessName || '', city: a.presence?.inputCity || a.presence?.detected?.city || '' }); }}>
+                            View
+                          </button>
+                          <button type="button" className="btn-danger" style={{ padding: '7px 14px' }}
+                            onClick={() => deletePresence(a)}>Delete</button>
+                        </td>
+                      </tr>
+                    ))}
+                  </tbody>
+                </table>
+              </div>
+            )}
+          </form>
+
           <div className="fade" style={{ background: 'var(--brand-soft)', border: '1px solid #bfdbfe', color: '#1e40af', borderRadius: 14, padding: '14px 18px', fontSize: 13.5, lineHeight: 1.65, marginBottom: 20 }}>
             <strong>Manual data — no Google scraping.</strong> Copy the details from the Google Business Profile into this form
             and we score them against GBP best practice. The form is ready for a future GBP API connection, which would fill it automatically.

@@ -6,6 +6,7 @@
 
 import { resolveDisplayTitle } from './seo/issue-labels.mjs';
 import { crawlCoverage, unverifiedLinksOf, brokenLinkCount } from './reporting-exports.mjs';
+import { buildScoreExplanation } from './score-explanation.mjs';
 
 const NAVY = [15, 42, 74];
 const NAVY_LIGHT = [27, 68, 112];
@@ -497,6 +498,53 @@ export async function generateReportPdf(input = {}) {
       y += 2;
     }
   }
+
+  /* ---------------- Score explanation ---------------- */
+  // "Score kam q hai, kia add karna hoga pora karne ke liye" — per category.
+  try {
+    const exp = buildScoreExplanation(audit);
+    if (exp.overall.score != null) {
+      sectionTitle('Why This Score? How to Reach 100');
+      paragraph(clean(exp.overall.summary), { size: 10.5 });
+      paragraph(
+        `${exp.overall.formula}. Projected scores are estimates from check weights if those fixes are fully done — not a ranking guarantee. Not-tested checks are not counted.`,
+        { size: 9, color: MUTED },
+      );
+      for (const cat of exp.categories) {
+        if (cat.score == null) continue;
+        ensureSpace(14);
+        doc.setFont('helvetica', 'bold');
+        doc.setFontSize(11);
+        setColor(NAVY);
+        doc.text(clean(`${cat.label} ${cat.score}/100${cat.missing > 0 ? ` — ${cat.missing} points missing` : ' — full marks'}`), MARGIN, y);
+        y += 5.5;
+        paragraph(clean(cat.summary), { size: 10 });
+        if (cat.projectedAfterTopFixes != null && cat.projectedAfterTopFixes > cat.score) {
+          paragraph(
+            `Fixing the top ${cat.topFixes.length} item(s) below could take ${cat.label} to about ${cat.projectedAfterTopFixes}/100 (estimate).`,
+            { size: 9.5, color: NAVY_LIGHT, style: 'bold' },
+          );
+        }
+        if (cat.legacyNote) paragraph(clean(cat.legacyNote), { size: 9.5, color: AMBER });
+        for (const c of cat.losing) {
+          bullet(clean(`${c.name} [${c.status.toUpperCase()}] — ${c.earned}/${c.possible} points, losing ${c.scorePointsLost} score points. Add/fix: ${c.fix || 'Fix this check to recover the points.'}`),
+            c.status === 'critical' ? RED : AMBER);
+        }
+        for (const i of cat.legacyIssues) {
+          bullet(clean(`${i.name} [${i.status.toUpperCase()}]${i.fix ? ` — Add/fix: ${i.fix}` : ''}`),
+            i.status === 'critical' ? RED : AMBER);
+        }
+        if (cat.checks.length && cat.losing.length === 0) {
+          paragraph('Every check that ran earned full points in this category.', { size: 9.5, color: GREEN });
+        }
+        if (cat.notTested.length) {
+          paragraph(clean(`Not counted (not tested): ${cat.notTested.map((n) => n.name).join('; ')}`),
+            { size: 9, color: MUTED });
+        }
+        y += 2;
+      }
+    }
+  } catch { /* explanation is additive; never block the report */ }
 
   sectionTitle(`Critical Issues (${critical.length})`, RED);
   if (critical.length) critical.forEach((issue) => issueBlock(issue, RED));

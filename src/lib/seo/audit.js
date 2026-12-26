@@ -77,6 +77,17 @@ export function buildAuditReport(crawl, opts = {}) {
     content: { earned: 0, possible: 0 },
     local: { earned: 0, possible: 0 },
   };
+  // Per-check points (additive): powers the "why is this score X / how to
+  // reach 100" explanation in UI + PDF. Not-tested checks never recorded.
+  const checkBreakdown = [];
+  function recordCheck({ bucket, category, name, checkId, weight, earned, status, fix }) {
+    checkBreakdown.push({
+      bucket, category, name, checkId: checkId || undefined,
+      possible: weight, earned: Math.round(earned * 100) / 100,
+      earnedFraction: weight > 0 ? Math.round((earned / weight) * 1000) / 1000 : 0,
+      status, fix: fix || '',
+    });
+  }
 
   if (pages.length === 0) {
     issues.push(issue({
@@ -134,8 +145,18 @@ export function buildAuditReport(crawl, opts = {}) {
     if (applicable.length === 0) return; // not checked => no points, no passed issue
     const passRate = (applicable.length - failures.length) / applicable.length;
     buckets[bucket].possible += weight;
-    buckets[bucket].earned += earnedOverride !== null ? earnedOverride(weight, passRate) : weight * passRate;
+    const earned = earnedOverride !== null ? earnedOverride(weight, passRate) : weight * passRate;
+    buckets[bucket].earned += earned;
     const labels = labelsForName(name);
+    recordCheck({
+      bucket, category, weight, earned,
+      name: failures.length === 0
+        ? (labels ? labels.pass : name)
+        : (labels ? titleForOutcome(labels.id, failPriority, failures.length) : name),
+      checkId: labels && labels.id,
+      status: failures.length === 0 ? 'passed' : failPriority,
+      fix: failures.length === 0 ? passSolution : ((failIssue(failures[0]) || {}).solution || passSolution),
+    });
     if (failures.length === 0) {
       issues.push(issue({
         name: labels ? labels.pass : name, checkId: labels && labels.id,
@@ -169,9 +190,15 @@ export function buildAuditReport(crawl, opts = {}) {
   }) {
     buckets[bucket].possible += weight;
     const fraction = earnedFraction !== null ? earnedFraction : (passed ? 1 : 0);
-    buckets[bucket].earned += weight * Math.max(0, Math.min(1, fraction));
+    const earned = weight * Math.max(0, Math.min(1, fraction));
+    buckets[bucket].earned += earned;
     const labels = labelsForName(name);
     const priority = passed ? 'passed' : failPriority;
+    recordCheck({
+      bucket, category, weight, earned,
+      name: labels ? titleForOutcome(labels.id, priority, count) : name,
+      checkId: labels && labels.id, status: priority, fix: solution,
+    });
     issues.push(issue({
       name: labels ? titleForOutcome(labels.id, priority, count) : name,
       checkId: labels && labels.id,
@@ -500,7 +527,15 @@ export function buildAuditReport(crawl, opts = {}) {
     }
     const orphans = pages.filter((p) => p.url !== startUrl && (inlinkCounts.get(p.url) || 0) === 0 && p.status < 400);
     buckets.content.possible += 8;
-    buckets.content.earned += 8 * (1 - orphans.length / Math.max(1, pages.length - 1));
+    const orphanEarned = 8 * (1 - orphans.length / Math.max(1, pages.length - 1));
+    buckets.content.earned += orphanEarned;
+    recordCheck({
+      bucket: 'content', category: 'Links', weight: 8, earned: orphanEarned,
+      name: orphans.length === 0 ? 'Internal linking covers all crawled pages'
+        : 'Pages with no internal links pointing to them (orphan pages)',
+      status: orphans.length === 0 ? 'passed' : 'warning',
+      fix: 'Link to orphan pages from relevant pages (menu, service lists, related content) using keyword-rich anchor text.',
+    });
     if (orphans.length === 0) {
       issues.push(issue({
         name: 'Internal linking covers all crawled pages', url: startUrl,
@@ -734,7 +769,15 @@ export function buildAuditReport(crawl, opts = {}) {
   if (hashGroups.size > 1) {
     buckets.content.possible += 6;
     const dupCount = dupContent.reduce((sum, ps) => sum + ps.length, 0);
-    buckets.content.earned += 6 * Math.max(0, 1 - dupCount / Math.max(1, okPages.length));
+    const dupEarned = 6 * Math.max(0, 1 - dupCount / Math.max(1, okPages.length));
+    buckets.content.earned += dupEarned;
+    recordCheck({
+      bucket: 'content', category: 'Content', weight: 6, earned: dupEarned,
+      name: dupContent.length === 0 ? 'No duplicate page content detected'
+        : 'Duplicate content signal: identical page text',
+      status: dupContent.length === 0 ? 'passed' : 'warning',
+      fix: 'Merge duplicate pages into one page with 301 redirects, or rewrite each with unique, location/service-specific content.',
+    });
     if (dupContent.length === 0) {
       issues.push(issue({
         name: 'No duplicate page content detected', url: startUrl,
@@ -769,8 +812,15 @@ export function buildAuditReport(crawl, opts = {}) {
     const dupGroups = [...groups.entries()].filter(([, ps]) => ps.length > 1);
     const dupPages = dupGroups.reduce((sum, [, ps]) => sum + ps.length, 0);
     buckets[bucket].possible += weight;
-    buckets[bucket].earned += weight * Math.max(0, 1 - dupPages / Math.max(1, okPages.length));
+    const dupEarned = weight * Math.max(0, 1 - dupPages / Math.max(1, okPages.length));
+    buckets[bucket].earned += dupEarned;
     const labels = labelsForName(name);
+    recordCheck({
+      bucket, category, weight, earned: dupEarned,
+      name: labels ? titleForOutcome(labels.id, dupGroups.length === 0 ? 'passed' : 'warning', Math.max(1, dupPages)) : name,
+      checkId: labels && labels.id,
+      status: dupGroups.length === 0 ? 'passed' : 'warning', fix: solution,
+    });
     if (dupGroups.length === 0) {
       issues.push(issue({
         name: labels ? labels.pass : name, checkId: labels && labels.id, url: startUrl,
@@ -1014,6 +1064,7 @@ export function buildAuditReport(crawl, opts = {}) {
       buckets: Object.fromEntries(Object.entries(buckets).map(([k, v]) => [k, {
         earned: Math.round(v.earned * 10) / 10, possible: v.possible,
       }])),
+      checks: checkBreakdown,
     },
     crawlMeta: {
       partial: Boolean(crawl && crawl.partial),
