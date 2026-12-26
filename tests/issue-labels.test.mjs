@@ -149,6 +149,23 @@ check('legacy old audit titles corrected at render', () => {
   assert.equal(resolveDisplayTitle({ name: 'Some custom check', priority: 'warning' }), 'Some custom check');
 });
 
+// --- Legacy neutral topic titles (old GBP/local audits) as warnings
+check('legacy neutral topic titles render problem wording at warning/critical', () => {
+  assert.equal(resolveDisplayTitle({ name: 'Reviews & ratings', priority: 'warning' }),
+    'Reviews & ratings need attention');
+  assert.equal(resolveDisplayTitle({ name: 'Reviews & ratings', priority: 'critical' }),
+    'Reviews & ratings need attention');
+  assert.equal(resolveDisplayTitle({ name: 'Citation / NAP consistency', priority: 'warning' }),
+    'Citation / NAP consistency needs attention');
+  assert.equal(resolveDisplayTitle({ name: 'Citation / NAP consistency', priority: 'critical' }),
+    'Citation / NAP inconsistencies found');
+  // Passed stays positive, not-tested stays neutral manual wording.
+  assert.equal(resolveDisplayTitle({ name: 'Reviews & ratings', priority: 'passed' }),
+    'Reviews & ratings healthy');
+  assert.equal(resolveDisplayTitle({ name: 'Citation / NAP consistency', priority: 'not-tested' }),
+    'Citation / NAP consistency (manual check)');
+});
+
 // --- Comparison: old-title audit vs new-title audit = same check identity
 check('compare old vs new titles: remaining, not new+fixed', () => {
   const before = { scores: { overall: 80 }, issues: [

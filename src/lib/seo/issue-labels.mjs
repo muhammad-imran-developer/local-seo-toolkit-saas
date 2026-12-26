@@ -122,10 +122,14 @@ export const CHECK_LABELS = {
     manual: 'Google Business Profile claimed & complete (manual check)', notTested: 'Google Business Profile claimed & complete (manual check)',
   }),
   'reviews-manual': L('Reviews & ratings healthy', 'Reviews & ratings need attention', {
+    warning: 'Reviews & ratings need attention',
     manual: 'Reviews & ratings (manual check)', notTested: 'Reviews & ratings (manual check)',
+    legacy: ['Reviews & ratings'],
   }),
   'citations-manual': L('Citation / NAP consistency verified', 'Citation / NAP inconsistencies found', {
+    warning: 'Citation / NAP consistency needs attention',
     manual: 'Citation / NAP consistency (manual check)', notTested: 'Citation / NAP consistency (manual check)',
+    legacy: ['Citation / NAP consistency'],
   }),
   // -------------------------------------------------------------- GBP audit
   'gbp-business-name': L('Business name set', 'Business name missing', { legacy: ['Business name'] }),
