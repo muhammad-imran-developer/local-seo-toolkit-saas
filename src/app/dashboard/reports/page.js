@@ -9,7 +9,7 @@ import { downloadIssuesCsv, crawlCoverage } from '@/lib/reporting-exports.mjs';
 import { auditScore, auditScores, reportScores } from '@/lib/report-scores.mjs';
 
 const auditUrl = (a) => a?.url || a?.report?.url || a?.websiteUrl || '';
-const auditIssues = (a) => a?.issues || a?.report?.issues || [];
+const auditIssues = (a) => (Array.isArray(a?.issues) ? a.issues : Array.isArray(a?.report?.issues) ? a.report.issues : []);
 
 export default function ReportsPage() {
   const user = useAuth();
@@ -36,13 +36,14 @@ export default function ReportsPage() {
       logoUrl: f.logoUrl || user.reportLogoUrl || '',
       contact: f.contact || user.reportContact || user.email || '' }));
   }, [user]);
-  if (!user) return <Loading />;
-
   const audit = audits.find(a => a.id === auditId);
   const set = (k, v) => setForm(f => ({ ...f, [k]: v }));
 
   // Cover defaults from the audit's client (Prepared For / Location) when
   // those fields are still empty — the user can overwrite them any time.
+  // NOTE: this hook must stay ABOVE the `if (!user)` early return — a hook
+  // after a conditional return crashes React ("rendered more hooks than
+  // during the previous render") once auth resolves.
   useEffect(() => {
     if (!audit?.clientId) return;
     const client = clients.find(c => c.id === audit.clientId);
@@ -52,6 +53,8 @@ export default function ReportsPage() {
       industry: f.industry || client.industry || '',
       location: f.location || client.city || client.address || '' }));
   }, [auditId, clients]);
+
+  if (!user) return <Loading />;
 
   const generate = async () => {
     if (!audit) return toast('Select a saved audit first.', 'error');
@@ -107,10 +110,10 @@ export default function ReportsPage() {
                 <div style={{ fontSize: 14 }}>
                   <div style={{ fontWeight: 600, wordBreak: 'break-all' }}>{auditUrl(audit)}</div>
                   <div style={{ marginTop: 6, display: 'flex', gap: 6, flexWrap: 'wrap' }}>
-                    <span className="badge b-crit">{auditIssues(audit).filter(i => i.priority === 'critical').length} critical</span>
-                    <span className="badge b-warn">{auditIssues(audit).filter(i => i.priority === 'warning').length} warnings</span>
-                    <span className="badge b-pass">{auditIssues(audit).filter(i => i.priority === 'passed').length} passed</span>
-                    <span className="badge b-gray">{auditIssues(audit).filter(i => i.priority === 'not-tested').length} not tested</span>
+                    <span className="badge b-crit">{auditIssues(audit).filter(i => i?.priority === 'critical').length} critical</span>
+                    <span className="badge b-warn">{auditIssues(audit).filter(i => i?.priority === 'warning').length} warnings</span>
+                    <span className="badge b-pass">{auditIssues(audit).filter(i => i?.priority === 'passed').length} passed</span>
+                    <span className="badge b-gray">{auditIssues(audit).filter(i => i?.priority === 'not-tested').length} not tested</span>
                   </div>
                   {audit.createdAt && <div style={{ color: 'var(--muted)', marginTop: 6 }}>Audited {new Date(audit.createdAt).toLocaleString()}</div>}
                 </div>
