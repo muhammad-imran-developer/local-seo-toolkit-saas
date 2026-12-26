@@ -8,6 +8,8 @@ import { compareAudits } from '@/lib/audit-compare.mjs';
 import { crawlCoverage, unverifiedLinksOf, verifiedBrokenLinks, downloadIssuesCsv } from '@/lib/reporting-exports.mjs';
 import { buildScoreExplanation } from '@/lib/score-explanation.mjs';
 import { TrendingUp, ChevronDown } from 'lucide-react';
+import { scorecardForAudit } from '@/lib/scorecard.mjs';
+import { MasterScorecard, ExecSummary, ManualDataPanel } from '@/components/audit-scorecard';
 
 function fmtDate(iso) {
   if (!iso) return '—';
@@ -163,6 +165,7 @@ export default function AuditPage() {
   const [compareA, setCompareA] = useState('');
   const [compareB, setCompareB] = useState('');
   const [historySearch, setHistorySearch] = useState('');
+  const [scorecardPreview, setScorecardPreview] = useState(null); // {auditId, scorecard} live manual-data preview
 
   function refresh(uid) {
     const audits = list('audits', uid).filter((a) => !a.type || a.type === 'website');
@@ -235,6 +238,7 @@ export default function AuditPage() {
       });
       logActivity(user.id, 'Ran website audit for ' + target + ' (score ' + (r.scores?.overall ?? '—') + ', ' + (r.summary?.pagesCrawled ?? 0) + ' pages)');
       setCurrent(saved);
+      setScorecardPreview(null);
       refresh(user.id);
       toast('Audit complete — overall score ' + (r.scores?.overall ?? '—') + '/100.');
       window.scrollTo({ top: 0, behavior: 'smooth' });
@@ -245,6 +249,7 @@ export default function AuditPage() {
 
   function viewAudit(a) {
     setCurrent(a);
+    setScorecardPreview(null);
     setUrl(a.url || '');
     setTargetKeyword(a.auditInputs?.targetKeyword || '');
     setBrandName(a.auditInputs?.brandName || '');
@@ -290,6 +295,9 @@ export default function AuditPage() {
   const unverifiedLinks = current ? unverifiedLinksOf(current) : [];
   const coverage = current ? crawlCoverage(current) : null;
   const pages = current?.pages || [];
+  const scorecard = current
+    ? (scorecardPreview?.auditId === current.id ? scorecardPreview.scorecard : scorecardForAudit(current))
+    : null;
 
   return (
     <Shell user={user} title="Website SEO Audit">
@@ -430,6 +438,7 @@ export default function AuditPage() {
                   </details>
                 )}
                 <ScoreExplanation audit={current} />
+                {scorecard && <ExecSummary audit={current} scorecard={scorecard} />}
                 <div style={{ display: 'grid', gridTemplateColumns: 'repeat(auto-fit,minmax(260px,1fr))', gap: 14, marginTop: 22 }}>
                   {[['robots.txt', current.robots], ['XML sitemap', current.sitemap]].map(([label, v]) => {
                     const ok = statusOk(v);
@@ -447,6 +456,11 @@ export default function AuditPage() {
                   })}
                 </div>
               </div>
+
+              {scorecard && <MasterScorecard audit={current} scorecard={scorecard} />}
+              <ManualDataPanel key={current.id} audit={current}
+                onPreview={(sc) => setScorecardPreview({ auditId: current.id, scorecard: sc })}
+                onSaved={(saved) => { setCurrent(saved); refresh(user.id); }} />
 
               {/* Issue tracking */}
               {trackable.length > 0 && (
